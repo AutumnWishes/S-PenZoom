@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Pen Zoom</string>
+    <string name="shortcut">Setup and test</string>
+    <string name="access">Choose any combination of S Pen gestures. Double-tap the screen with or without the button held, or click the button twice while hovering. Drag sideways or vertically to zoom. Pen Zoom briefly handles the pen contact while Shizuku sends a two-finger pinch to your app. Pen Zoom does not read app content, record the screen or use the internet.</string>
+    <style name="Theme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#10101B</item>
+        <item name="android:colorAccent">#C9B3FF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="NoWindow" parent="android:style/Theme.NoDisplay"/>
+</resources>

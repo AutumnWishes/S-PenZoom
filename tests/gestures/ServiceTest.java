@@ -1,0 +1,267 @@
+package dev.penzoom;
+
+import android.os.Handler;
+import android.app.KeyguardManager;
+import android.view.*;
+import static dev.penzoom.PenBridge.*;
+import static dev.penzoom.Pinch.*;
+
+/** Replay physical S Pen events with no activity running. Use the production
+ * service and a manual monotonic clock. Reject any full-screen window. */
+public final class ServiceTest {
+    static final int TIP=0x14a, BUTTON=0x14b, PEN=0x140;
+    static ZoomService service;
+    static Options opt;
+    static PenFrames frames;
+    static int checks;
+    static long time(){return Handler.now;}
+    static void advance(long ms){Handler.advance(ms);}
+    static void check(boolean ok){
+        if(!ok)throw new AssertionError("Service check "+(checks+1)+" phases="+phases+" last="+service.last);
+        ++checks;
+    }
+    static void deliver(int code){
+        if(code!=0)events.event(code,"");
+        if(frames.kind!=0)points.point(frames.kind,frames.x,frames.y,frames.time);
+    }
+    static void frame(int... data){
+        for(int i=0;i<data.length;i+=3)frames.event(data[i],data[i+1],data[i+2],time());
+        deliver(frames.event(0,0,0,time()));
+    }
+    static void boot(){boot(true);}
+    static void boot(boolean button){boot(button?Gestures.HELD:Gestures.TIP);}
+    static void boot(int mask){
+        if(service!=null)service.onDestroy();
+        Handler.clear();KeyguardManager.locked=false;phases.clear();radii.clear();ready=true;
+        service=new ZoomService();opt=new Options(service);
+        check(opt.triggers()==Gestures.HELD && opt.enabled());
+        opt.select(Gestures.ALL,false);opt.select(mask,true);
+        service.onServiceConnected();advance(20);off();
+        check(PenBridge.triggers==mask && new Options(service).triggers()==mask);
+        frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers);
+        frame(1,PEN,1,3,0,3665,3,1,7940);
+    }
+    static void off(){
+        check(WindowManager.current==null && WindowManager.pad==null && !service.strokeActive());
+        check(service.getServiceInfo().getMotionEventSources()==0);
+        check(service.launches==0);
+    }
+    static void click(){frame(1,BUTTON,1);advance(85);frame(1,BUTTON,0);}
+    static void tap(){frame(1,TIP,1);advance(70);frame(1,TIP,0);}
+    static void hold(){frame(1,BUTTON,1);advance(260);off();}
+    static void first(){
+        if(opt.selected(Gestures.HELD))hold();
+        tap();advance(90);check(WindowManager.current==null);
+        check(service.getServiceInfo().getMotionEventSources()==0);
+        check(WindowManager.pad!=null && WindowManager.pad.surface.accepts);
+        WindowManager.LayoutParams lp=WindowManager.landing;
+        check(lp.width<250 && lp.height<250 && lp.width>0 && lp.height>0);
+        check(lp.x<720 && lp.x+lp.width>720 && lp.y<1560 && lp.y+lp.height>1560);
+        check((lp.flags&WindowManager.LayoutParams.FLAG_SPLIT_TOUCH)!=0);
+        check((lp.flags&WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)!=0);
+        check((lp.flags&WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)==0);
+    }
+    static void silent(){
+        check(WindowManager.current==null && service.strokeActive());
+        check(service.getServiceInfo().getMotionEventSources()==0);
+        check(WindowManager.type==WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+        check(WindowManager.pad!=null && !WindowManager.pad.surface.accepts);
+        check(WindowManager.width>0 && WindowManager.width<250 &&
+              WindowManager.height>0 && WindowManager.height<250);
+        check((WindowManager.flags&WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)!=0);
+        check(service.launches==0);
+    }
+    static void begin(){
+        first();check(WindowManager.pad.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_STYLUS)));
+        frame(1,TIP,1);advance(35);
+        check(!WindowManager.pad.surface.accepts);
+        check(phases.isEmpty());silent();
+    }
+    static void handoff(){
+        // A view callback alone can never trigger the simulated fingers.
+        boot();first();View receiver=WindowManager.pad;
+        check(receiver.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_STYLUS)));
+        check(!service.strokeActive() && phases.isEmpty());
+        advance(350);off();
+        // Android may deliver the physical down after Shizuku's raw callback.
+        boot();first();frame(1,TIP,1);
+        advance(6);check(WindowManager.pad.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_STYLUS)));
+        move(6500);check(phases.isEmpty() && !WindowManager.pad.surface.accepts);
+        advance(29);check(phases.isEmpty());advance(1);
+        check(count(BEGIN)==1 && count(MOVE)>0 && zoom()>1);
+        check(service.last.contains("Waiting for Android"));
+        events.event(18,"");check(service.last.contains("accepted"));
+        move(6300);check(service.last.contains("accepted"));
+        frame(1,TIP,0);off();check(service.last.contains("accepted"));
+        // Missing standard callbacks must still work on a valid raw stroke.
+        boot();first();frame(1,TIP,1);move(6500);advance(48);
+        check(count(BEGIN)==1 && count(MOVE)>0);silent();
+        events.event(9,"Touch output rejected.");off();
+        check(service.last.equals("Touch output rejected.") && count(CANCEL)==1);
+        // No delayed output if either the tip or the button is released.
+        for(int key:new int[]{TIP,BUTTON}){
+            boot();first();frame(1,TIP,1);move(6500);frame(1,key,0);
+            advance(100);off();check(phases.isEmpty());
+        }
+        boot();first();check(!WindowManager.pad.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_FINGER)));
+        frame(1,TIP,1);move(6500);advance(60);off();check(phases.isEmpty());
+        boot();first();WindowManager.pad.surface=null;frame(1,TIP,1);move(6500);
+        advance(60);off();check(phases.isEmpty() && service.last.contains("separate"));
+    }
+    static void move(int y){advance(12);frame(3,1,y);}
+    static long count(int phase){return phases.stream().filter(x->x==phase).count();}
+    static double zoom(){
+        double level=1;float previous=-1;
+        for(int i=0;i<phases.size();i++){
+            int phase=phases.get(i);
+            if(phase==MOVE){check(previous>0);level*=radii.get(i)/previous;}
+            previous=phase==BEGIN||phase==MOVE?radii.get(i):-1;
+        }
+        return level;
+    }
+    static void longDrag(boolean reverse){
+        boot();opt.reverse(reverse);begin();
+        for(int i=1;i<=50;i++)move(7940-132*i);
+        check(count(BEGIN)>=2);check(reverse?zoom()<.16:zoom()>6);
+        silent();
+        int saved=phases.size();
+        for(int i=0;i<360;i++){
+            advance(180);int beat=frames.heartbeat(time());
+            if(beat!=0)events.event(beat,"");
+            check(phases.size()==saved);
+        }
+        silent();
+        double before=zoom();move(1500);check(reverse?zoom()>before:zoom()<before);
+        silent();
+        for(int i=1;i<=49;i++)move(1500+130*i);
+        move(7940);
+        check(Math.abs(zoom()-1)<1e-5);
+        frame(1,TIP,0);check(count(BEGIN)==count(END) && count(CANCEL)==0);
+        saved=phases.size();advance(1000);check(phases.size()==saved);off();
+        // Holding through a lift never permits a new single stroke.
+        frame(1,TIP,1);move(6500);off();check(phases.size()==saved);frame(1,TIP,0);frame(1,BUTTON,0);
+    }
+    static void moveTo(int x,int y){advance(12);frame(3,0,x,3,1,y);}
+    static void axisLock(boolean button,boolean reverse){
+        boot(button);opt.reverse(reverse);begin();
+        moveTo(3700,7910);check(phases.isEmpty());
+        moveTo(4600,7940);
+        check(reverse?zoom()<1:zoom()>1);
+        int saved=phases.size();
+        moveTo(4600,2300);moveTo(4600,11800);
+        check(saved==phases.size());silent();
+        double before=zoom();
+        moveTo(3950,11800);check(reverse?zoom()>before:zoom()<before);
+        frame(1,TIP,0);off();
+        if(button)frame(1,BUTTON,0);
+        phases.clear();radii.clear();
+        // A fresh gesture on the same device may choose the other axis.
+        moveTo(3665,7940);begin();
+        moveTo(3665,9000);check(reverse?zoom()>1:zoom()<1);
+        saved=phases.size();
+        moveTo(6800,9000);moveTo(800,9000);check(phases.size()==saved);silent();
+        moveTo(800,7940);check(Math.abs(zoom()-1)<.0001);
+        frame(1,TIP,0);off();
+    }
+    static void screenOnly(){
+        boot(false);tap();advance(331);off();
+        boot(false);begin();move(6500);frame(1,BUTTON,1);off();check(count(END)==1);
+        boot(false);hold();tap();advance(70);frame(1,TIP,1);move(6000);off();check(phases.isEmpty());
+        boot(false);begin();move(6500);
+        opt.select(Gestures.HELD,true);service.reconnect();off();
+        check(count(CANCEL)==1 && PenBridge.triggers==(Gestures.HELD|Gestures.TIP) && opt.enabled());
+        int n=phases.size();advance(900);check(phases.size()==n);
+        boot();first();opt.select(Gestures.TIP,true);opt.select(Gestures.HELD,false);service.reconnect();off();
+        check(PenBridge.triggers==Gestures.TIP && new Options(service).enabled());
+    }
+    static void doubleClick(){click();advance(70);click();}
+    static void settings(){
+        android.content.Context c=new android.content.Context();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("penzoom",0);
+        prefs.edit().putBoolean("requireButton",false).putBoolean("doubleTip",false)
+             .putInt("sense",145).putBoolean("reverse",true).apply();
+        Options migrated=new Options(c);
+        check(migrated.triggers()==0 && migrated.selections()==Gestures.TIP);
+        migrated.enabled(true);check(migrated.triggers()==Gestures.TIP);
+        migrated.select(Gestures.HELD,true);migrated.select(Gestures.CLICKS,true);
+        migrated.enabled(false);
+        check(new Options(c).triggers()==0 && migrated.selections()==Gestures.ALL);
+        migrated.enabled(true);check(migrated.triggers()==Gestures.ALL);
+        migrated.select(Gestures.TIP,false);migrated.select(Gestures.CLICKS,false);
+        migrated.select(Gestures.HELD,false);
+        check(new Options(c).triggers()==0 && migrated.reverse() && migrated.sense()==145);
+    }
+    static void clickModes(){
+        for(int mask=0;mask<=Gestures.ALL;mask++){
+            boot(mask);check(service.watching==(mask!=0));
+            doubleClick();
+            if((mask&Gestures.CLICKS)==0){off();check(phases.isEmpty());continue;}
+            check(WindowManager.pad!=null && !service.strokeActive() && phases.isEmpty());
+            View receiver=WindowManager.pad;
+            int originalX=WindowManager.landing.x,updates=WindowManager.updates;
+            moveTo(3667,7942);check(WindowManager.updates==updates);
+            moveTo(5200,8500);
+            check(receiver==WindowManager.pad && WindowManager.landing.x>originalX && phases.isEmpty());
+            check(WindowManager.updates==updates+1);
+            advance(100);
+            frame(1,TIP,1);advance(53);check(phases.isEmpty());silent();
+            moveTo(5900,8500);check(zoom()>1);
+            int saved=phases.size();moveTo(5900,6700);check(saved==phases.size());
+            moveTo(5200,6700);check(Math.abs(zoom()-1)<.0001);
+            frame(1,TIP,0);off();saved=phases.size();
+            frame(1,TIP,1);moveTo(5800,7100);frame(1,TIP,0);
+            check(phases.size()==saved);off();
+        }
+        boot(Gestures.ALL);doubleClick();advance(1300);moveTo(4300,8300);
+        advance(200);off();check(phases.isEmpty());
+        boot(Gestures.CLICKS);doubleClick();frame(1,PEN,0);off();
+        boot(Gestures.CLICKS);doubleClick();frame(1,BUTTON,1);off();
+        boot(Gestures.CLICKS);doubleClick();advance(50);frame(1,TIP,1);move(6500);
+        frame(1,TIP,0);advance(50);off();check(phases.isEmpty());
+        boot(Gestures.ALL);doubleClick();opt.select(Gestures.ALL,false);service.reconnect();
+        off();check(!service.watching && !service.online());
+        frame(1,TIP,1);move(5800);advance(100);off();check(phases.isEmpty());
+        boot(Gestures.ALL);doubleClick();frame(1,TIP,1);advance(50);move(6000);
+        check(zoom()>1);frame(1,TIP,0);off();
+        boot(Gestures.ALL);begin();move(6100);check(zoom()>1);frame(1,TIP,0);off();
+        boot(Gestures.ALL);tap();advance(100);frame(1,TIP,1);advance(60);move(6100);
+        check(zoom()>1);frame(1,TIP,0);off();
+        boot(Gestures.ALL);doubleClick();android.content.Context.screen.onReceive(service,null);off();
+        boot(Gestures.CLICKS);doubleClick();advance(75);
+        frame(1,TIP,1,3,0,6200);move(5000);advance(90);off();check(phases.isEmpty());
+        boot(Gestures.CLICKS);doubleClick();advance(50);frame(1,TIP,1);advance(52);move(6500);
+        check(count(BEGIN)>0);opt.select(Gestures.CLICKS,false);service.reconnect();
+        off();check(!service.watching && count(CANCEL)==1);
+    }
+    public static void main(String[] args){
+        settings();clickModes();
+        for(boolean button:new boolean[]{true,false})
+            for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
+        screenOnly();
+        handoff();
+        longDrag(false);longDrag(true);
+        boot();tap();advance(80);frame(1,TIP,1);move(6400);off();check(phases.isEmpty());
+        boot();click();advance(50);click();frame(1,TIP,1);move(6000);off();check(phases.isEmpty());
+        boot();hold();frame(1,TIP,1);move(5000);frame(1,TIP,0);off();check(phases.isEmpty());
+        boot();hold();tap();advance(331);off();frame(1,TIP,1);move(6200);off();
+        boot();first();frame(1,BUTTON,0);off();frame(1,BUTTON,1);advance(30);frame(1,TIP,1);move(6600);off();
+        boot();first();frame(1,TIP,1,3,0,5300);move(6500);off();
+        boot();first();frame(1,PEN,0);off();
+        boot();begin();frame(1,TIP,0);off();check(phases.isEmpty());
+        boot();begin();move(6750);frame(1,BUTTON,0);off();check(count(END)==1);
+        int n=phases.size();move(6500);frame(1,BUTTON,1);move(6400);check(phases.size()==n);off();
+        boot();begin();move(6400);frame(1,TIP,0,1,BUTTON,0);off();check(count(END)==1);
+        boot();begin();move(6400);advance(1300);off();check(count(CANCEL)==1);
+        boot();begin();move(6400);KeyguardManager.locked=true;advance(300);off();check(count(CANCEL)==1);
+        boot();begin();move(6400);service.onInterrupt();off();check(count(CANCEL)==1);
+        boot();begin();move(6400);events.event(8,"Disconnected");off();check(count(CANCEL)==1);
+        boot();KeyguardManager.locked=true;hold();tap();off();
+        boot();opt.enabled(false);service.reconnect();hold();tap();off();check(!service.watching);
+        boot();begin();move(6400);deliver(frames.event(0,3,0,time()));off();check(count(CANCEL)==1);
+        boot();begin();move(6400);android.content.Context.screen.onReceive(service,null);off();check(count(CANCEL)==1);
+        boot();frame(1,TIP,1);frame(1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
+        boot();frame(1,TIP,1,1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
+        service.onDestroy();
+        System.out.println("All trigger combinations, axis lock and invisible contact passed "+checks+" checks.");
+    }
+}

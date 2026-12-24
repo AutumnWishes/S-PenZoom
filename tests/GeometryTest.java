@@ -1,0 +1,126 @@
+package dev.penzoom;
+
+import static dev.penzoom.Pinch.*;
+
+public class GeometryTest {
+    static int checks;
+    static void check(boolean b){checks++; if(!b)throw new AssertionError("Geometry "+checks);}
+    static final class Recorder implements Pinch.Sink {
+        final float width,top,bottom,density;
+        double log;
+        float previous,base;
+        int starts,ends,steps;
+        boolean open;
+        Recorder(float w,float t,float b,float d){width=w;top=t;bottom=b;density=d;}
+        public boolean send(int phase,Pinch p){
+            float x=p.vertical?0:p.radius,y=p.vertical?p.radius:0;
+            check(p.cx-x>=12*density-.01f && p.cx+x<=width-12*density+.01f);
+            check(p.cy-y>=top+12*density-.01f && p.cy+y<=bottom-12*density+.01f);
+            check(p.min<=p.radius && p.radius<=p.max);
+            switch(phase){
+                case BEGIN:
+                    check(!open);open=true;previous=base=p.radius;starts++;break;
+                case MOVE:
+                    check(open);
+                    check(p.radius>=base*.3f && p.radius<=base*3.1f);
+                    log+=Math.log((double)p.radius/previous);
+                    previous=p.radius;steps++;break;
+                case END:
+                    check(open);open=false;ends++;break;
+                default:throw new AssertionError("unexpected phase "+phase);
+            }
+            return true;
+        }
+    }
+    static void axisChoice(boolean horizontal,boolean reversed,int sensitivity){
+        // Same contact location for every new gesture. A previous stroke's
+        // axis and the virtual fingers' orientation must not control this one.
+        Pinch p=Pinch.create(720,1560,24,60,1416,3020,3,sensitivity,reversed,510,300);
+        Recorder r=new Recorder(1440,60,3020,3);
+        check(!p.move(743,1550));check(!p.move(710,1583));
+        check(!p.move(750,1529));check(!p.move(690,1590));
+        check(!p.active() && p.flush(r) && r.steps==0);
+        int previous=0;
+        for(int offset:new int[]{36,84,650,180,-600,-250,0}){
+            int x=horizontal?720+offset:720;
+            int y=horizontal?1560:1560-offset;
+            check(p.move(x,y) && p.flush(r));
+            check(p.direction()==Integer.signum(offset-previous)*(reversed?-1:1));
+            double expected=Math.log(2)*offset/3/120*sensitivity/100*(reversed?-1:1);
+            check(Math.abs(r.log-expected)<1e-5);
+            int n=r.steps;
+            // Sweep all the way to both perpendicular edges with small
+            // digitizer jitter. Pausing must preserve the same axis.
+            p.pause();
+            for(int sign:new int[]{-1,1}){
+                check(!p.move(x+sign*(horizontal?1:900),y+sign*(horizontal?1800:1)));
+                check(p.flush(r) && r.steps==n && p.direction()==0);
+            }
+            previous=offset;
+        }
+        p.finish(r,false);
+        check(r.starts==r.ends && r.starts>1);
+    }
+    public static void main(String[] args){
+        check(Pinch.create(Float.NaN,10,0,0,400,800,1,100,false,170,100)==null);
+        for(int[] size:new int[][]{{1440,3120},{3120,1440},{1080,2340},{720,1560},{900,920}}){
+            int w=size[0],h=size[1];
+            for(float d:new float[]{1.5f,2f,2.75f,3.5f}){
+                int t=(int)(26*d),b=h-(int)(34*d);
+                for(float x:new float[]{0,10,w/6f,w/2f,w-10,w}){
+                    for(float y:new float[]{t,t+10,h/4f,h/2f,b-10,b}){
+                        Pinch p=Pinch.create(x,y,0,t,w,b,d,100,false,(int)(170*d),(int)(100*d));
+                        if(p==null){check(Math.max(w,b-t)<245*d);continue;}
+                        Recorder r=new Recorder(w,t,b,d);
+                        check(!p.move(x,y-7*d));check(!p.move(x+7*d,y));
+                        check(!p.move(Float.NaN,y));check(!p.active());
+                        check(p.min>=85*d && p.max>p.min);
+                        check(p.max/p.min<3);
+                        for(float target:new float[]{y>=(b+t)/2f?t:b,t,b,t,y}){
+                            p.move(x,target);
+                            check(p.flush(r));
+                            check(Math.abs(r.log-Math.log(2)*(y-target)/d/120)<.0001);
+                            int n=r.steps;
+                            check(!p.move(x,target));
+                            check(!p.move(x+200,target));
+                            check(p.flush(r)&&r.steps==n);
+                        }
+                        p.finish(r,false);check(!r.open && r.ends==r.starts);
+                        Pinch horizontal=Pinch.create(x,y,0,t,w,b,d,100,false,(int)(170*d),(int)(100*d));
+                        Recorder across=new Recorder(w,t,b,d);
+                        for(float target:new float[]{x>=w/2f?0:w,0,w,0,x}){
+                            horizontal.move(target,y);
+                            check(horizontal.flush(across));
+                            check(Math.abs(across.log-Math.log(2)*(target-x)/d/120)<.0001);
+                            int n=across.steps;
+                            check(!horizontal.move(target,t));check(!horizontal.move(target,b));
+                            check(horizontal.flush(across)&&across.steps==n);
+                        }
+                        horizontal.finish(across,false);
+                        check(!across.open && across.ends==across.starts);
+                    }
+                }
+            }
+        }
+        for(int sensitivity:new int[]{50,100,200})for(boolean reversed:new boolean[]{false,true}){
+            axisChoice(true,reversed,sensitivity);axisChoice(false,reversed,sensitivity);
+            Pinch p=Pinch.create(720,2200,0,0,1440,3120,3,sensitivity,reversed,510,300);
+            Recorder r=new Recorder(1440,0,3120,3);
+            for(int i=1;i<=60;i++){
+                check(p.move(720,2200-30*i));check(p.flush(r));
+                check(p.direction()==(reversed?-1:1));
+                double expected=Math.log(2)*i*30/3/120*sensitivity/100*(reversed?-1:1);
+                check(Math.abs(r.log-expected)<1e-5);
+            }
+            check(r.starts>=2);
+            double before=r.log;
+            p.pause();check(p.direction()==0);
+            for(int i=0;i<10000;i++){check(!p.move(721,400));check(p.flush(r));}
+            check(before==r.log);
+            check(p.move(720,406));check(p.flush(r));check(reversed?r.log>before:r.log<before);
+            check(p.move(720,2200));check(p.flush(r));check(Math.abs(r.log)<1e-5);
+            p.finish(r,false);check(r.starts==r.ends);
+        }
+        System.out.println("Pinch geometry passed "+checks+" checks.");
+    }
+}

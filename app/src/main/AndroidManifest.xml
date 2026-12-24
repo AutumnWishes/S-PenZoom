@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.penzoom" android:versionCode="8" android:versionName="0.6.0">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true"/>
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+    <application android:label="@string/app_name" android:icon="@drawable/pen" android:allowBackup="false" android:theme="@style/Theme" android:supportsRtl="true" android:usesCleartextTraffic="false">
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+        <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="dev.penzoom.shizuku"
+            android:multiprocess="false" android:enabled="true" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+        <activity android:name=".Launch" android:exported="true" android:theme="@style/NoWindow"
+            android:excludeFromRecents="true" android:taskAffinity="dev.penzoom.quick" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+        </activity>
+        <activity android:name=".Practice" android:exported="false" android:label="Live pinch test"/>
+        <activity android:name=".Setup" android:exported="true" android:launchMode="singleTask" android:label="@string/app_name"/>
+        <service android:name=".ZoomService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true" android:label="@string/app_name" android:description="@string/access">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility"/>
+        </service>
+    </application>
+</manifest>

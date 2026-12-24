@@ -1,0 +1,35 @@
+# Local credentials
+.signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+password
+local.properties
+keystore.properties
+.env
+.env.*
+
+# Outputs and dependencies
+build/
+.cache/
+.gradle/
+*.apk
+*.aab
+*.idsig
+*.aar
+*.jar
+*.dex
+*.class
+*.zip
+__pycache__/
+*.py[cod]
+
+# IDE and operating system files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+._*

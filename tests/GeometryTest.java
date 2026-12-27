@@ -45,6 +45,7 @@ public class GeometryTest {
             int x=horizontal?720+offset:720;
             int y=horizontal?1560:1560-offset;
             check(p.move(x,y) && p.flush(r));
+            check(p.vertical==!horizontal);
             check(p.direction()==Integer.signum(offset-previous)*(reversed?-1:1));
             double expected=Math.log(2)*offset/3/120*sensitivity/100*(reversed?-1:1);
             check(Math.abs(r.log-expected)<1e-5);
@@ -74,10 +75,10 @@ public class GeometryTest {
                         Recorder r=new Recorder(w,t,b,d);
                         check(!p.move(x,y-7*d));check(!p.move(x+7*d,y));
                         check(!p.move(Float.NaN,y));check(!p.active());
-                        check(p.min>=85*d && p.max>p.min);
-                        check(p.max/p.min<3);
                         for(float target:new float[]{y>=(b+t)/2f?t:b,t,b,t,y}){
                             p.move(x,target);
+                            if(b-t>=245*d)check(p.vertical);
+                            check(p.min>=85*d && p.max>p.min && p.max/p.min<3);
                             check(p.flush(r));
                             check(Math.abs(r.log-Math.log(2)*(y-target)/d/120)<.0001);
                             int n=r.steps;
@@ -90,6 +91,8 @@ public class GeometryTest {
                         Recorder across=new Recorder(w,t,b,d);
                         for(float target:new float[]{x>=w/2f?0:w,0,w,0,x}){
                             horizontal.move(target,y);
+                            if(w>=245*d)check(!horizontal.vertical);
+                            check(horizontal.min>=85*d && horizontal.max>horizontal.min && horizontal.max/horizontal.min<3);
                             check(horizontal.flush(across));
                             check(Math.abs(across.log-Math.log(2)*(target-x)/d/120)<.0001);
                             int n=across.steps;
@@ -102,6 +105,11 @@ public class GeometryTest {
                 }
             }
         }
+        // A very narrow window can only fit a vertical pair. The pen still
+        // controls the zoom horizontally and perpendicular movement is ignored.
+        Pinch narrow=Pinch.create(100,400,0,0,200,800,1,100,false,170,100);
+        check(narrow.move(120,400) && narrow.vertical && narrow.direction()==1);
+        check(!narrow.move(120,200) && narrow.move(110,200) && narrow.direction()==-1);
         for(int sensitivity:new int[]{50,100,200})for(boolean reversed:new boolean[]{false,true}){
             axisChoice(true,reversed,sensitivity);axisChoice(false,reversed,sensitivity);
             Pinch p=Pinch.create(720,2200,0,0,1440,3120,3,sensitivity,reversed,510,300);

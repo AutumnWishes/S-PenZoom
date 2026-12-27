@@ -127,6 +127,40 @@ public final class ServiceTest {
         }
         return radius;
     }
+    // Physical digitizer positions for offsets to the right and up on screen.
+    private static void dragFromCenter(boolean verticalDrag,int along,int across){
+        int right=verticalDrag?across:along,up=verticalDrag?along:across;
+        switch(Display.rotation){
+            case 0 -> moveTo(3665+right,7940-up);
+            case 1 -> moveTo(3665+up,7940+right);
+            case 2 -> moveTo(3665-right,7940+up);
+            case 3 -> moveTo(3665-up,7940-right);
+        }
+    }
+    private static void guideAxes(){
+        for(int rotation=0;rotation<4;rotation++)for(boolean reverse:new boolean[]{false,true}){
+            Display.rotation=rotation;
+            boot(false);opt.showPinchGuide(true);opt.reverse(reverse);
+            // Two drags at the same anchor, with only a lift between axes.
+            for(boolean up:new boolean[]{false,true}){
+                phases.clear();radii.clear();moveTo(3665,7940);begin();
+                dragFromCenter(up,400,0);
+                float first=checkGuide();
+                check(vertical==up);
+                check(reverse?zoom()<1:zoom()>1);
+                int before=phases.size();
+                dragFromCenter(up,400,1800);
+                check(phases.size()==before && checkGuide()==first);
+                dragFromCenter(up,800,1800);
+                float next=checkGuide();
+                check(vertical==up && (reverse?next<first:next>first));
+                dragFromCenter(up,400,1800);
+                check(vertical==up && Math.abs(checkGuide()-first)<.01f);
+                frame(1,TIP,0);off();
+            }
+        }
+        Display.rotation=0;
+    }
     private static void pinchCircles(){
         boot();check(!opt.showPinchGuide());begin();move(6550);silent();frame(1,TIP,0);off();
         for(int rotation:new int[]{0,1}){
@@ -518,7 +552,7 @@ public final class ServiceTest {
     }
     public static void main(String[] args){
         settings();legacySettings();buttonAlone();appSettings();appCombinations();
-        repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();
+        repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();guideAxes();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();

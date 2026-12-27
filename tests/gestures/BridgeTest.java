@@ -84,6 +84,7 @@ public final class BridgeTest {
         Handler.advance(0);
         assert states==count && points==before+1;
         Pinch pinch=Pinch.create(540,900,0,0,1080,1800,2f,100,false,120,80);
+        assert pinch.move(540,870);
         assert b.send(Pinch.BEGIN,pinch) && IPenWatcher.sentStroke==2;
         live.output(2,18,"");
         live.state(PenFilter.LIFT,"");

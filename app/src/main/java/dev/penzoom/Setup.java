@@ -145,7 +145,7 @@ public final class Setup extends Activity {
         scroll.addView(panel);
         text(panel,"Developer settings",20,TEXT,0,true);
         toggle(panel,"Show pinch circles",opt.showPinchGuide(),(sw,on)->opt.showPinchGuide(on));
-        text(panel,"Two purple circles show where Pen Zoom places the simulated fingers. They move apart to zoom in and together to zoom out.",14,SUB,6,false);
+        text(panel,"The purple circles show the two simulated fingers. They follow your first drag axis, moving apart to zoom in and together to zoom out.",14,SUB,6,false);
         text(panel,"On long drags, the circles reset when Pen Zoom starts another pinch.",14,SUB,10,false);
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();
         action(panel,"Done",true,v->dialog.dismiss());
@@ -198,7 +198,7 @@ public final class Setup extends Activity {
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
         text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.3",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.4",13,SUB,20,false);
         setContentView(scroll);refresh();
         if(state!=null && state.getBoolean("developerOpen"))developerSettings();
     }

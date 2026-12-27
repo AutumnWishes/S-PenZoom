@@ -25,6 +25,12 @@ public final class StreamTest {
         assert p!=null;
         return p;
     }
+    // Tests that submit phases manually also need a locked, valid layout.
+    private static Pinch lockedPinch() {
+        Pinch p=create(400,600,false);
+        assert p.move(400,580);
+        return p;
+    }
     private static void emit(Pinch p,int phase,float r) {
         emit(p,phase,r,stroke);
     }
@@ -113,20 +119,21 @@ public final class StreamTest {
     private static void drag(int x,int y,boolean vertical,boolean positive,boolean reverse) {
         int before=acknowledged;
         Pinch p=create(x,y,reverse);
-        assert p.vertical==vertical && p.firstPositive==positive;
         assert !p.move(x,y-4) && !p.active();
         assert p.flush(StreamTest::send) && sink.frames.isEmpty();
         Trace t=new Trace();
-        int oldY=y, sign=reverse?-1:1;
-        for(int nextY:new int[]{y-20,y-16,1148,1128,48,64,1148,y}) {
+        int origin=vertical?y:x, far=(vertical?H:W)-52, previous=origin;
+        int sign=(vertical?-1:1)*(reverse?-1:1);
+        for(int next:new int[]{origin-20,origin-16,far,far-20,48,64,far,48,far,origin}) {
             Handler.advance(8);
-            int direction=Integer.signum(oldY-nextY)*sign;
-            assert p.move(x,nextY) && p.direction()==direction;
+            int direction=Integer.signum(next-previous)*sign;
+            assert p.move(vertical?x:next,vertical?next:y) && p.direction()==direction;
+            assert p.vertical==vertical && p.firstPositive==positive;
             assert p.flush(StreamTest::send);
             t.read(p,direction);
-            double expected=(y-nextY)*Math.log(2)*sign/120;
+            double expected=(next-origin)*Math.log(2)*sign/120;
             assert Math.abs(t.logScale-expected)<.0001 : "Lost movement while changing spans";
-            oldY=nextY;
+            previous=next;
         }
         p.finish(StreamTest::send,false);
         t.read(p,0);
@@ -173,7 +180,14 @@ public final class StreamTest {
                 int y=horizontal?1580:1580-sign*i*210;
                 assert p.move(x,y) && p.flush(StreamTest::send);
                 long before=input.frames;
-                while(read<sink.frames.size())input.route(sink.frames.get(read++),true);
+                while(read<sink.frames.size()){
+                    MotionEvent e=sink.frames.get(read++);
+                    if(e.action==ACTION_MOVE){
+                        assert (e.getX(0)!=e.getX(1))==horizontal;
+                        assert (e.getY(0)==e.getY(1))==horizontal;
+                    }
+                    input.route(e,true);
+                }
                 assert input.frames>before;
                 double expected=Math.pow(2,sign*i*.5);
                 assert Math.abs(Math.pow(10,input.logScale)-expected)<.0001;
@@ -237,7 +251,7 @@ public final class StreamTest {
     }
 
     private static void delayedStroke() {
-        Pinch p=create(400,600,false);
+        Pinch p=lockedPinch();
         int before=acknowledged,priorLost=lost;
         long old=stroke;
         // This stroke is valid at submission. The worker sees it only after
@@ -262,7 +276,7 @@ public final class StreamTest {
     }
 
     private static void rejectedLift() {
-        Pinch p=create(400,600,false);
+        Pinch p=lockedPinch();
         for(int rejected:new int[]{SECOND_UP,ACTION_UP}){
             int before=acknowledged,failures=errors;
             stroke++;
@@ -284,7 +298,7 @@ public final class StreamTest {
     }
 
     private static void workerFailures() {
-        Pinch p=create(400,600,false);
+        Pinch p=lockedPinch();
         int before=acknowledged;
         emit(p,BEGIN,Float.NaN);emit(p,MOVE,p.min);emit(p,END,p.min);
         stream();
@@ -318,7 +332,7 @@ public final class StreamTest {
     }
 
     private static void closeDuringStroke() {
-        Pinch p=create(400,600,false);
+        Pinch p=lockedPinch();
         stroke++;
         int failures=errors,before=acknowledged;
         emit(p,BEGIN,p.min);output.close();emit(p,BEGIN,p.min);Handler.advance(2000);
@@ -341,7 +355,7 @@ public final class StreamTest {
                 errors++;
             }
         },id->allowBegin && id==stroke);
-        Pinch blocked=create(400,600,false);
+        Pinch blocked=lockedPinch();
         emit(blocked,BEGIN,blocked.min);
         emit(blocked,MOVE,blocked.min);
         emit(blocked,END,blocked.min);
@@ -350,6 +364,7 @@ public final class StreamTest {
         allowBegin=true;
         for(boolean reverse:new boolean[]{false,true}) {
             drag(400,600,true,false,reverse);
+            drag(400,600,false,false,reverse);
             drag(400,210,false,false,reverse);
             drag(90,130,true,true,reverse);
             drag(130,90,false,true,reverse);

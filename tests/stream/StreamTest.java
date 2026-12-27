@@ -52,7 +52,7 @@ public final class StreamTest {
             Point pt=e.points[j];
             assert pt.id()==j && pt.tool()==TOOL_TYPE_FINGER;
             assert pt.pressure()==(a==ACTION_CANCEL || a==ACTION_UP || a==SECOND_UP && j==1 ? 0 : 1);
-            assert pt.x()>=12 && pt.x()<=W-12 && pt.y()>=12 && pt.y()<=H-12;
+            assert pt.x()>=40 && pt.x()<=W-40 && pt.y()>=40 && pt.y()<=H-40;
         }
     }
 
@@ -182,6 +182,12 @@ public final class StreamTest {
                 long before=input.frames;
                 while(read<sink.frames.size()){
                     MotionEvent e=sink.frames.get(read++);
+                    // The first DOWN can invoke Back before a second finger
+                    // arrives. Check it as well as both contacts on every restart.
+                    for(Point pt:e.points){
+                        assert Math.abs(pt.x()-720)<=3.5f*158;
+                        assert Math.abs(pt.y()-1580)<=3.5f*158;
+                    }
                     if(e.action==ACTION_MOVE){
                         assert (e.getX(0)!=e.getX(1))==horizontal;
                         assert (e.getY(0)==e.getY(1))==horizontal;

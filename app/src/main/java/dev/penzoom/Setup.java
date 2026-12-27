@@ -198,7 +198,7 @@ public final class Setup extends Activity {
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
         text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.4",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.5",13,SUB,20,false);
         setContentView(scroll);refresh();
         if(state!=null && state.getBoolean("developerOpen"))developerSettings();
     }

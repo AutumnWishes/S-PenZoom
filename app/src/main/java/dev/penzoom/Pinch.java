@@ -11,7 +11,9 @@ final class Pinch {
     // Shared by the output and guide. Fixed at axis lock, before the first BEGIN.
     float cx,cy,min,max,radius;
     boolean vertical,firstPositive;
-    private final float x0,y0,d,left,top,right,bottom;
+    private final float x0,y0,d;
+    record Bounds(float left,float top,float right,float bottom) {}
+    private final Bounds pen,contacts;
     private final double gain;
     private double range;
     private record Span(float min,float max) {}
@@ -23,34 +25,50 @@ final class Pinch {
     private double position,pending;
     private int direction;
 
-    private Pinch(float x,float y,float l,float t,float r,float b,float density,int sensitivity,boolean reverse,
+    private Pinch(float x,float y,Bounds pen,Bounds contacts,float density,int sensitivity,boolean reverse,
                   Span horizontalSpan,Span verticalSpan){
-        x0=x;y0=y;left=l;top=t;right=r;bottom=b;d=density;
+        x0=x;y0=y;this.pen=pen;this.contacts=contacts;d=density;
         gain=Math.log(2)*clamp(sensitivity,50,200)/(12000d*d)*(reverse?-1:1);
         this.horizontalSpan=horizontalSpan;
         this.verticalSpan=verticalSpan;
     }
 
-    private static Span span(float start,float end,float anchor,float d,int minSpan,int tapSlop){
-        float room=Math.min(1250f,(end-start)*.5f);
+    private static Span span(float length,float d,int minSpan,int tapSlop){
+        float room=Math.min(1250f,length*.5f);
         float lo=Math.max(12f,Math.max(68*d,Math.max(minSpan*.5f,tapSlop)+5*d));
         if(room<lo*1.22f)lo=Math.max(12f,Math.max(minSpan*.5f+2*d,room*.58f));
         if(room<lo*1.1f)return null;
-        float available=Math.min(anchor-start,end-anchor);
-        return new Span(lo,Math.min(room,clamp(available,lo*1.58f,lo*2.65f)));
+        // Zoom-out begins at the widest span. Keep it compact on both axes,
+        // including on every restart. The number of spans remains unlimited.
+        return new Span(lo,Math.min(room,lo*1.5f));
     }
 
     static Pinch create(float x,float y,float left,float top,float right,float bottom,
                         float d,int sensitivity,boolean reverse,int minSpan,int tapSlop){
-        if(!Float.isFinite(x+y+left+top+right+bottom+d) || d<=0 ||
-                x<left || x>right || y<top || y>bottom)return null;
-        float edge=12*d;
-        float w=right-left-2*edge,h=bottom-top-2*edge;
-        if(Math.min(w,h)<100*d || Math.max(w,h)<220*d)return null;
-        Span across=span(left+edge,right-edge,x,d,minSpan,tapSlop);
-        Span down=span(top+edge,bottom-edge,y,d,minSpan,tapSlop);
+        Bounds bounds=new Bounds(left,top,right,bottom);
+        return create(x,y,bounds,bounds,d,sensitivity,reverse,minSpan,tapSlop);
+    }
+
+    static Pinch create(float x,float y,Bounds pen,Bounds gestureFree,float d,int sensitivity,
+                        boolean reverse,int minSpan,int tapSlop){
+        if(!Float.isFinite(x+y+pen.left+pen.top+pen.right+pen.bottom+d) || d<=0 ||
+                x<pen.left || x>pen.right || y<pen.top || y>pen.bottom)return null;
+        float w=pen.right-pen.left,h=pen.bottom-pen.top;
+        if(Math.min(w,h)<124*d || Math.max(w,h)<244*d)return null;
+
+        // A single DOWN in a system gesture strip can start Back before the
+        // second finger lands. Reserve space even if the OS reports no inset.
+        // Keep the pen's own travel independent of these contact limits.
+        float padX=Math.min(40*d,w*.10f),padY=Math.min(40*d,h*.10f);
+        Bounds contacts=new Bounds(Math.max(pen.left+padX,gestureFree.left+12*d),
+                Math.max(pen.top+padY,gestureFree.top+12*d),
+                Math.min(pen.right-padX,gestureFree.right-12*d),
+                Math.min(pen.bottom-padY,gestureFree.bottom-12*d));
+        float width=contacts.right-contacts.left,height=contacts.bottom-contacts.top;
+        if(!(width>0 && height>0))return null;
+        Span across=span(width,d,minSpan,tapSlop),down=span(height,d,minSpan,tapSlop);
         if(across==null && down==null)return null;
-        return new Pinch(x,y,left,top,right,bottom,d,sensitivity,reverse,across,down);
+        return new Pinch(x,y,pen,contacts,d,sensitivity,reverse,across,down);
     }
 
     private void lockAxis(Axis axis){
@@ -62,9 +80,9 @@ final class Pinch {
         min=radius=span.min;
         max=span.max;
         range=Math.log((double)max/min);
-        float marginX=12*d+(vertical?0:max),marginY=12*d+(vertical?max:0);
-        cx=clamp(x0,left+marginX,right-marginX);
-        cy=clamp(y0,top+marginY,bottom-marginY);
+        float marginX=vertical?0:max,marginY=vertical?max:0;
+        cx=clamp(x0,contacts.left+marginX,contacts.right-marginX);
+        cy=clamp(y0,contacts.top+marginY,contacts.bottom-marginY);
         firstPositive=vertical?cy>y0:cx>x0;
     }
 
@@ -75,7 +93,7 @@ final class Pinch {
 
     boolean move(float x,float y){
         if(!Float.isFinite(x+y))return false;
-        float dx=clamp(x,left,right)-x0,dy=y0-clamp(y,top,bottom);
+        float dx=clamp(x,pen.left,pen.right)-x0,dy=y0-clamp(y,pen.top,pen.bottom);
         if(!active()){
             // Wait for intentional motion with a clear lead over the other axis.
             // Only a fresh pen contact creates a new Pinch and releases this lock.

@@ -1,5 +1,6 @@
 package dev.penzoom;
 
+import android.graphics.Insets;
 import android.os.Handler;
 import android.app.KeyguardManager;
 import android.view.*;
@@ -88,7 +89,7 @@ public final class ServiceTest {
         // Android may deliver the physical down after Shizuku's raw callback.
         boot();first();frame(1,TIP,1);
         advance(6);check(WindowManager.pad.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_STYLUS)));
-        move(6500);check(phases.isEmpty() && !WindowManager.pad.surface.accepts);
+        move(6850);check(phases.isEmpty() && !WindowManager.pad.surface.accepts);
         advance(29);check(phases.isEmpty());advance(1);
         check(count(BEGIN)==1 && count(MOVE)>0 && zoom()>1);
         check(service.last.contains("Waiting for Android"));
@@ -96,7 +97,7 @@ public final class ServiceTest {
         move(6300);check(service.last.contains("accepted"));
         frame(1,TIP,0);off();check(service.last.contains("accepted"));
         // Missing standard callbacks must still work on a valid raw stroke.
-        boot();first();frame(1,TIP,1);move(6500);advance(48);
+        boot();first();frame(1,TIP,1);move(6850);advance(48);
         check(count(BEGIN)==1 && count(MOVE)>0);silent();
         events.event(9,"Touch output rejected.");off();
         check(service.last.equals("Touch output rejected.") && count(CANCEL)==1);
@@ -161,6 +162,35 @@ public final class ServiceTest {
         }
         Display.rotation=0;
     }
+    // Starting a zoom-out near a system gesture strip can trigger Back
+    // before the app receives a pinch. Check the first pair and each restart.
+    private static void gestureEdges(){
+        Insets saved=WindowInsets.gestures;
+        int rotation=Display.rotation;
+        try{
+            for(boolean up:new boolean[]{false,true}){
+                Display.rotation=up?1:0;
+                WindowInsets.gestures=up?new Insets(0,210,0,180):new Insets(210,0,180,0);
+                boot(false);opt.reverse(true);opt.showPinchGuide(true);begin();
+                dragFromCenter(up,400,0);
+                check(vertical==up && zoom()<1);checkGuide();
+                dragFromCenter(up,2800,0);
+                check(count(BEGIN)>1 && zoom()<1);checkGuide();
+                dragFromCenter(up,-1800,0);
+                check(zoom()>1);checkGuide();
+                frame(1,TIP,0);off();
+                float center=up?cy:cx;
+                float pad=12*3.5f;
+                for(float radius:radii){
+                    check(center-radius>=210+pad-.01f);
+                    check(center+radius<=1440-180-pad+.01f);
+                }
+            }
+        }finally{
+            WindowInsets.gestures=saved;
+            Display.rotation=rotation;
+        }
+    }
     private static void pinchCircles(){
         boot();check(!opt.showPinchGuide());begin();move(6550);silent();frame(1,TIP,0);off();
         for(int rotation:new int[]{0,1}){
@@ -174,7 +204,11 @@ public final class ServiceTest {
             check(vertical==(rotation==0));
             float initial=checkGuide();
             View guide=WindowManager.guide;
-            move(6200);check(checkGuide()>initial);
+            move(6760);check(checkGuide()>initial && count(BEGIN)==1);
+            // At the next sample the closer pair has already restarted.
+            // The radius resets, but the app must keep zooming in.
+            double before=zoom();
+            move(6200);check(count(BEGIN)>1 && zoom()>before);checkGuide();
             move(7300);check(checkGuide()<initial && guide==WindowManager.guide);
             move(3100);check(count(BEGIN)>1 && guide==WindowManager.guide);checkGuide();
             if(rotation==0)frame(1,TIP,0);
@@ -249,7 +283,7 @@ public final class ServiceTest {
     }
     static void screenOnly(){
         boot(false);tap();advance(331);off();
-        boot(false);begin();move(6500);frame(1,BUTTON,1);off();check(count(END)==1);
+        boot(false);begin();move(6500);frame(1,BUTTON,1);off();check(count(BEGIN)==2 && count(END)==2);
         boot(false);hold();tap();advance(70);frame(1,TIP,1);move(6000);off();check(phases.isEmpty());
         boot(false);begin();move(6500);
         opt.select(Gestures.HELD,true);service.reconnect();off();
@@ -552,7 +586,7 @@ public final class ServiceTest {
     }
     public static void main(String[] args){
         settings();legacySettings();buttonAlone();appSettings();appCombinations();
-        repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();guideAxes();
+        repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();guideAxes();gestureEdges();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();
@@ -568,7 +602,7 @@ public final class ServiceTest {
         boot();begin();frame(1,TIP,0);off();check(phases.isEmpty());
         boot();begin();move(6750);frame(1,BUTTON,0);off();check(count(END)==1);
         int n=phases.size();move(6500);frame(1,BUTTON,1);move(6400);check(phases.size()==n);off();
-        boot();begin();move(6400);frame(1,TIP,0,1,BUTTON,0);off();check(count(END)==1);
+        boot();begin();move(6400);frame(1,TIP,0,1,BUTTON,0);off();check(count(BEGIN)==2 && count(END)==2);
         boot();begin();move(6400);advance(1300);off();check(count(CANCEL)==1);
         boot();begin();move(6400);KeyguardManager.locked=true;advance(300);off();check(count(CANCEL)==1);
         boot();begin();move(6400);service.onInterrupt();off();check(count(CANCEL)==1);

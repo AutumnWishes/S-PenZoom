@@ -14,8 +14,13 @@ public class GeometryTest {
         Recorder(float w,float t,float b,float d){width=w;top=t;bottom=b;density=d;}
         public boolean send(int phase,Pinch p){
             float x=p.vertical?0:p.radius,y=p.vertical?p.radius:0;
-            check(p.cx-x>=12*density-.01f && p.cx+x<=width-12*density+.01f);
-            check(p.cy-y>=top+12*density-.01f && p.cy+y<=bottom-12*density+.01f);
+            // No system gesture insets reported. Still keep the complete path
+            // of each contact away from the edges, including at span resets.
+            float padX=Math.min(40*density,width*.10f);
+            float padY=Math.min(40*density,(bottom-top)*.10f);
+            check(p.cx-x>=padX-.01f && p.cx+x<=width-padX+.01f);
+            check(p.cy-y>=top+padY-.01f && p.cy+y<=bottom-padY+.01f);
+            check(p.radius<=p.min*1.5f+.01f);
             check(p.min<=p.radius && p.radius<=p.max);
             switch(phase){
                 case BEGIN:
@@ -105,6 +110,19 @@ public class GeometryTest {
                 }
             }
         }
+        // A pen touch in a reserved strip can still control a full drag.
+        // Only the injected contacts must stay inside the gesture-free area.
+        Bounds display=new Bounds(0,0,1440,3120);
+        Bounds interior=new Bounds(220,150,1260,2970);
+        Pinch edge=Pinch.create(18,22,display,interior,3.5f,100,true,595,350);
+        Recorder travel=new Recorder(1440,0,3120,3.5f);
+        check(edge.move(1430,24) && edge.flush(travel));
+        check(!edge.vertical && edge.cx-edge.max>=262 && edge.cx+edge.max<=1218 && edge.cy>=192);
+        check(Math.abs(travel.log+Math.log(2)*(1430-18)/420)<.0001);
+        check(edge.move(18,22) && edge.flush(travel) && Math.abs(travel.log)<.0001);
+        edge.finish(travel,false);
+        check(travel.starts>1 && travel.starts==travel.ends);
+        check(Pinch.create(720,1500,display,new Bounds(740,0,701,3120),3.5f,100,false,595,350)==null);
         // A very narrow window can only fit a vertical pair. The pen still
         // controls the zoom horizontally and perpendicular movement is ignored.
         Pinch narrow=Pinch.create(100,400,0,0,200,800,1,100,false,170,100);

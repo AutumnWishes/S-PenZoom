@@ -265,9 +265,13 @@ public final class ZoomService extends AccessibilityService {
             Insets sys=m.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|
                     WindowInsets.Type.displayCutout());
             bounds.inset(sys);
+            Rect gestureFree=new Rect(displayBounds);
+            gestureFree.inset(m.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemGestures()));
             float density=overlayContext.getResources().getDisplayMetrics().density;
             ViewConfiguration config=ViewConfiguration.get(overlayContext);
-            pinch=Pinch.create(screenX(x,y),screenY(x,y),bounds.left,bounds.top,bounds.right,bounds.bottom,
+            pinch=Pinch.create(screenX(x,y),screenY(x,y),
+                    new Pinch.Bounds(bounds.left,bounds.top,bounds.right,bounds.bottom),
+                    new Pinch.Bounds(gestureFree.left,gestureFree.top,gestureFree.right,gestureFree.bottom),
                     density,opt.sense(),opt.reverse(),config.getScaledMinimumScalingSpan(),
                     config.getScaledDoubleTapSlop());
             if(pinch==null){stop(true);last="Start farther from the edge.";return;}

@@ -117,7 +117,20 @@ stub('android/view/WindowMetrics','''public class WindowMetrics {
  }
  public WindowInsets getWindowInsets(){return new WindowInsets();}
 }''')
-stub('android/view/WindowInsets','public class WindowInsets {public android.graphics.Insets getInsetsIgnoringVisibility(int i){return new android.graphics.Insets();}public static class Type{public static int systemBars(){return 1;}public static int displayCutout(){return 2;}}}')
+stub('android/view/WindowInsets','''import android.graphics.Insets;
+public class WindowInsets {
+ public static Insets gestures=new Insets(0,0,0,0);
+ public Insets getInsetsIgnoringVisibility(int mask){
+  boolean bars=(mask&Type.systemBars())!=0;
+  Insets g=(mask&Type.systemGestures())!=0?gestures:new Insets(0,0,0,0);
+  return new Insets(g.left,Math.max(g.top,bars?110:0),g.right,Math.max(g.bottom,bars?80:0));
+ }
+ public static class Type{
+  public static int systemBars(){return 1;}
+  public static int displayCutout(){return 2;}
+  public static int systemGestures(){return 4;}
+ }
+}''')
 stub('android/view/InputDevice','public class InputDevice{public static final int SOURCE_STYLUS=0x4002;}')
 stub('android/view/Gravity','public class Gravity{public static final int TOP=1, START=2,LEFT=4;}')
 stub('android/view/ViewConfiguration','public class ViewConfiguration{public static int getDoubleTapTimeout(){return 300;} public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();} public int getScaledDoubleTapSlop(){return 350;} public int getScaledMinimumScalingSpan(){return 595;} public int getScaledTouchSlop(){return 28;}}')
@@ -138,7 +151,10 @@ stub('android/graphics/Rect','''public class Rect{
  public int width(){return right-left;}public int height(){return bottom-top;}
  public boolean contains(int x,int y){return x>=left&&x<right&&y>=top&&y<bottom;}
 }''')
-stub('android/graphics/Insets','public class Insets {public int left=0,top=110,right=0,bottom=80;}')
+stub('android/graphics/Insets','''public class Insets {
+ public final int left,top,right,bottom;
+ public Insets(int l,int t,int r,int b){left=l;top=t;right=r;bottom=b;}
+}''')
 stub('android/graphics/Paint','''public class Paint {
  public static final int ANTI_ALIAS_FLAG=1;
  int color;

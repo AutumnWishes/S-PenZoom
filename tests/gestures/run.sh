@@ -11,8 +11,8 @@ python3 "$suite/stubs.py"
 mkdir classes
 find stub -name '*.java' -print > stubs
 javac -d classes -proc:none --release 17 @stubs "$src/ZoomService.java" "$src/Pinch.java" \
-    "$src/PenFrames.java" "$src/TipTracker.java" "$src/Gestures.java" "$src/PenFilter.java" "$src/Options.java" "$suite/ServiceTest.java"
+    "$src/PenFrames.java" "$src/TipTracker.java" "$src/Gestures.java" "$src/AppRules.java" "$src/PenFilter.java" "$src/Options.java" "$suite/ServiceTest.java"
 java -ea -cp classes dev.penzoom.ServiceTest
 mkdir bridge
-javac -d bridge -cp classes -proc:none --release 17 "$src/PenBridge.java" "$suite/BridgeTest.java"
+javac -d bridge -cp classes -proc:none --release 17 "$src/ForegroundApp.java" "$src/PenBridge.java" "$suite/BridgeTest.java"
 java -ea -cp bridge:classes dev.penzoom.BridgeTest

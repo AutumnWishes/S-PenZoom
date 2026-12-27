@@ -18,6 +18,7 @@ public final class Setup extends Activity {
     private final Handler h=new Handler(Looper.getMainLooper());
     private TextView status,penInfo,connection,history,instruction;
     private Button access,authorize,test;
+    private final android.util.SparseArray<Button> filters=new android.util.SparseArray<>();
 
     private Options opt;
     private boolean active;
@@ -70,12 +71,36 @@ public final class Setup extends Activity {
         s.setText(name);s.setTextColor(TEXT);s.setTextSize(16);s.setMinHeight(dp(48));s.setSwitchPadding(dp(12));
         s.setChecked(value);s.setOnCheckedChangeListener(listener);return put(l,s,4);
     }
-    private void gestureSwitch(LinearLayout card,String title,int flag,String hint){
-        toggle(card,title,opt.selected(flag),(sw,on)->{
+    static String gestureName(int flag){
+        switch(flag){
+            case Gestures.HELD:return "S Pen button + double-tap";
+            case Gestures.TIP:return "Double-tap screen only";
+            case Gestures.CLICKS:return "Double-click S Pen button";
+            default:throw new IllegalArgumentException("Unknown gesture");
+        }
+    }
+    private void gestureSwitch(LinearLayout card,int flag,String hint){
+        View divider=put(card,new View(this),16);
+        divider.getLayoutParams().height=dp(1);
+        divider.setBackgroundColor(0xff39384c);
+        toggle(card,gestureName(flag),opt.selected(flag),(sw,on)->{
             opt.select(flag,on);
             gestureChanged();
         });
         text(card,hint,14,SUB,0,false);
+        Button filter=action(card,"App filter",false,v->startActivity(
+                new Intent(this,AppFilterActivity.class).putExtra(AppFilterActivity.GESTURE,flag)));
+        filter.setTextSize(15);
+        filters.put(flag,filter);
+    }
+    private void refreshFilters(){
+        for(int i=0;i<filters.size();i++){
+            int flag=filters.keyAt(i),count=opt.blocked(flag).size();
+            String summary=count==0?"All apps allowed":count+(count==1?" app blocked":" apps blocked");
+            Button filter=filters.valueAt(i);
+            filter.setText("App filter   ·   "+summary);
+            filter.setContentDescription(gestureName(flag)+", app filter, "+summary);
+        }
     }
     private void gestureCard(LinearLayout main){
         LinearLayout card=group(main);
@@ -84,12 +109,12 @@ public final class Setup extends Activity {
         });
         penInfo=text(card,"",14,MINT,0,false);
         text(card,"Zoom gestures",19,TEXT,18,true);
-        text(card,"Turn on any combination. The main switch pauses all gestures and keeps your choices.",14,SUB,6,false);
-        gestureSwitch(card,"S Pen button + double-tap",Gestures.HELD,
+        text(card,"Each gesture has its own app filter. All apps start allowed. The main switch pauses zoom and keeps your choices.",14,SUB,6,false);
+        gestureSwitch(card,Gestures.HELD,
                 "Hold the button through both screen taps. Drag on the second tap.");
-        gestureSwitch(card,"Double-tap screen only",Gestures.TIP,
+        gestureSwitch(card,Gestures.TIP,
                 "Leave the button released. Tap twice with the pen and drag on the second tap.");
-        gestureSwitch(card,"Double-click S Pen button",Gestures.CLICKS,
+        gestureSwitch(card,Gestures.CLICKS,
                 "Hover near the screen. Click and release twice, then touch and drag within 1.5 seconds.");
         instruction=text(card,"",15,TEXT,18,true);
         text(card,"Your first drag locks the axis until you lift the tip. Hold still to pause.",14,SUB,6,false);
@@ -154,9 +179,9 @@ public final class Setup extends Activity {
         text(notes,"If Samsung Notes opens, turn off Quick notes in Settings → Advanced features → S Pen. If the menu opens, check Air command → Open Air command with Pen button.",14,SUB,7,false);
         text(notes,"Privacy and access",19,TEXT,18,true);
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch. After two button clicks, this area follows the hovering pen for up to 1.5 seconds.",14,SUB,7,false);
-        text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to detect the gesture and follow your drag. It saves no gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
+        text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.6.0",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.0",13,SUB,20,false);
         setContentView(scroll);refresh();
     }
     private void gestureChanged(){
@@ -191,7 +216,7 @@ public final class Setup extends Activity {
         history.setText(ready?s.last:"");
         history.setVisibility(ready?View.VISIBLE:View.GONE);
     }
-    @Override protected void onResume(){super.onResume();active=true;h.post(tick);}
+    @Override protected void onResume(){super.onResume();refreshFilters();active=true;h.post(tick);}
     @Override protected void onPause(){active=false;h.removeCallbacks(tick);super.onPause();}
     @Override protected void onDestroy(){Shizuku.removeRequestPermissionResultListener(result);super.onDestroy();}
 }

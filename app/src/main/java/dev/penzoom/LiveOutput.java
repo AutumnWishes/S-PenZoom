@@ -8,6 +8,7 @@ import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.MotionEvent;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
 
 /** Only loaded in the separate Shizuku worker. No command channel for keys, taps, or scripts. */
 final class LiveOutput {
@@ -24,8 +25,11 @@ final class LiveOutput {
     private final MotionEvent.PointerProperties[] properties=new MotionEvent.PointerProperties[2];
     private final MotionEvent.PointerCoords[] coords=new MotionEvent.PointerCoords[2];
 
-    LiveOutput(IPenListener listener) throws Exception {
+    private final BooleanSupplier canBegin;
+
+    LiveOutput(IPenListener listener,BooleanSupplier canBegin) throws Exception {
         this.listener=listener;
+        this.canBegin=canBegin;
         Class<?> type=Class.forName("android.hardware.input.InputManagerGlobal");
         manager=type.getMethod("getInstance").invoke(null);
         inject=type.getMethod("injectInputEvent",InputEvent.class,int.class);
@@ -88,7 +92,13 @@ final class LiveOutput {
                         radius<12||radius>1300||(vertical?cy:cx)<radius) {
                     error("Invalid starting pinch position. Try closer to the center.");return;
                 }
-                x=cx;y=cy;axis=vertical;positive=firstPositive;base=r=radius;down=now;
+                // During the two-frame handoff another app may have taken focus.
+                // Check each new finger pair before sending even the first down.
+                if(!canBegin.getAsBoolean()){
+                    listener.state(PenFilter.LOST,"");
+                    return;
+                }
+                x=cx;y=cy;axis=vertical;positive=firstPositive;base=r=radius;down=SystemClock.uptimeMillis();
                 firstMove=true;
                 count=1;
                 event(MotionEvent.ACTION_DOWN,1,true);

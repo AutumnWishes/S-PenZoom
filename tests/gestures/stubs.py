@@ -29,9 +29,16 @@ public class SharedPreferences {
  final Map<String,Object> v=new HashMap<>();
  public boolean getBoolean(String key,boolean def){return (Boolean)v.getOrDefault(key,def);}
  public int getInt(String key,int def){return (Integer)v.getOrDefault(key,def);}
+ @SuppressWarnings("unchecked")
+ public Set<String> getStringSet(String key,Set<String> def){return (Set<String>)v.getOrDefault(key,def);}
  public SharedPreferences edit(){return this;}
  public SharedPreferences putBoolean(String key,boolean value){v.put(key,value);return this;}
  public SharedPreferences putInt(String key,int value){v.put(key,value);return this;}
+ public SharedPreferences putStringSet(String key,Set<String> value){
+   if(value==null)v.remove(key);else v.put(key,new HashSet<>(value));
+   return this;
+ }
+ public SharedPreferences remove(String key){v.remove(key);return this;}
  public void apply(){}
 }''')
 stub('android/content/Context','''
@@ -171,7 +178,31 @@ public class View {
  public void invalidate(){}
  public void setImportantForAccessibility(int i){}
 }''')
-stub('android/content/ComponentName','public class ComponentName { public ComponentName(Context c,Class<?> cls){} }')
+stub('android/content/ComponentName','''public class ComponentName {
+ private String name;
+ public ComponentName(Context c,Class<?> cls){}
+ public ComponentName(String name){this.name=name;}
+ public String getPackageName(){return name;}
+}''')
+stub('android/app/ActivityManager','''public class ActivityManager {
+ public static class RunningTaskInfo {
+  public android.content.ComponentName topActivity;
+  public boolean visible=true;
+  public boolean isVisible(){return visible;}
+ }
+}''')
+stub('android/app/ActivityTaskManager','''
+import java.util.*;
+public class ActivityTaskManager {
+ public static List<ActivityManager.RunningTaskInfo> tasks=List.of();
+ public static boolean unavailable;
+ public static ActivityTaskManager getInstance(){return new ActivityTaskManager();}
+ public List<ActivityManager.RunningTaskInfo> getTasks(int count,boolean recents,boolean extras,int display){
+  if(count!=1||recents||extras||display!=android.view.Display.DEFAULT_DISPLAY)throw new AssertionError();
+  if(unavailable)throw new SecurityException();
+  return tasks;
+ }
+}''')
 stub('android/content/ServiceConnection','''public interface ServiceConnection {
  void onServiceConnected(ComponentName name,android.os.IBinder binder);
  void onServiceDisconnected(ComponentName name);
@@ -188,7 +219,10 @@ stub('dev/penzoom/IPenWatcher','''class IPenWatcher{
  static int mask;
  static IPenListener listener;
  static class Stub{static IPenWatcher asInterface(android.os.IBinder b){return new IPenWatcher();}}
- void start(IPenListener l,int flags){mask=flags;listener=l;l.state(7,"Connected");}
+ static String[] held,tip,clicks;
+ void start(IPenListener l,int flags,String[] h,String[] t,String[] c){
+  mask=flags;listener=l;held=h;tip=t;clicks=c;l.state(7,"Connected");
+ }
  void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius){}
 }''')
 stub('rikka/shizuku/Shizuku','''import android.content.*;

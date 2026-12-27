@@ -67,7 +67,7 @@ public final class Practice extends Activity {
         root.setBackgroundColor(Setup.BG);Setup.safeArea(root);
         root.addView(label("Live pinch test",22,Setup.TEXT));
         Options opt=new Options(this);
-        int mask=opt.triggers();
+        int mask=opt.triggers(getPackageName());
         String how=switch(mask){
             case Gestures.CLICKS -> "Hover, click the S Pen button twice, then touch and drag within 1.5 seconds.";
             case Gestures.HELD -> "Hold the S Pen button and double-tap the butterfly. Drag on the second tap.";
@@ -76,9 +76,10 @@ public final class Practice extends Activity {
             case Gestures.CLICKS | Gestures.TIP -> "Double-tap the screen without the button or double-click the button while hovering, then drag.";
             case Gestures.CLICKS | Gestures.HELD -> "Hold the button and double-tap the screen or double-click the button while hovering, then drag.";
             case Gestures.ALL -> "Double-tap with or without the button held or double-click the button while hovering, then drag.";
-            default -> "Enable a gesture in setup.";
+            default -> opt.triggers()==0?"Enable a gesture in setup.":
+                    "Pen Zoom is blocked for all enabled gestures. Allow it in an app filter to test.";
         };
-        root.addView(label(how+" "+Setup.directions(opt.reverse())+
+        root.addView(label(mask==0?how:how+" "+Setup.directions(opt.reverse())+
                 " Lift to change axes.",14,Setup.SUB));
         detector=label("",14,Setup.PURPLE);detector.setMinLines(2);detector.setMaxLines(3);root.addView(detector);
         target=new Target();root.addView(target,new LinearLayout.LayoutParams(-1,0,1));

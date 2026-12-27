@@ -28,14 +28,15 @@ public final class PenWatcher extends IPenWatcher.Stub {
 
     public PenWatcher() {}
 
-    @Override public synchronized void start(IPenListener listener,int triggers) {
+    @Override public synchronized void start(IPenListener listener,int triggers,
+            String[] held,String[] tip,String[] clicks) {
         if (closed || listener == null || owner!=-1 || triggers==0 || (triggers & ~Gestures.ALL)!=0) return;
         owner=android.os.Binder.getCallingUid();
         try {
             listener.asBinder().linkToDeath(this::destroy,0);
-            output = new LiveOutput(listener);
+            current = new Session(listener,triggers,new AppRules(held,tip,clicks));
+            output = new LiveOutput(listener,current::canBegin);
             listener.state(7, "Live pinch ready.");
-            current = new Session(listener,triggers);
             current.start();
         } catch (Exception | LinkageError fault) {
             try { listener.state(8,"Android blocked live touch output. Reconnect Shizuku."); }
@@ -61,13 +62,22 @@ public final class PenWatcher extends IPenWatcher.Stub {
                 "Android blocked access to the pen digitizer. Reconnect Shizuku.";
         private final IPenListener listener;
         private final int triggers;
+        private final AppRules rules;
         private volatile boolean stopped;
+        private volatile PenFrames detector;
+        private final ForegroundApp outputFocus=new ForegroundApp();
+
+        boolean canBegin(){
+            PenFrames f=detector;
+            return !stopped && f!=null && f.canBegin(outputFocus);
+        }
         private volatile Process discovery;
 
-        Session(IPenListener listener,int triggers) {
+        Session(IPenListener listener,int triggers,AppRules rules) {
             super("PenZoomTip");
             this.listener=listener;
             this.triggers=triggers;
+            this.rules=rules;
         }
 
         void cancel() {
@@ -122,6 +132,7 @@ public final class PenWatcher extends IPenWatcher.Stub {
                 error("Could not read the pen device. Reconnect Shizuku.");
             } finally {
                 stopped = true;
+                detector=null;
                 if (linked) {
                     try { listener.asBinder().unlinkToDeath(this, 0); }
                     catch (NoSuchElementException ignored) { /* already unlinked */ }
@@ -164,7 +175,8 @@ public final class PenWatcher extends IPenWatcher.Stub {
 
         private void watch(FileDescriptor fd, PenFilter filter, TipTracker tracker) throws RemoteException, ErrnoException, IOException {
             if(!tracker.valid()){error("The pen did not report its coordinate range.");return;}
-            PenFrames frames=new PenFrames(filter,tracker,triggers);
+            PenFrames frames=new PenFrames(filter,tracker,triggers,rules,new ForegroundApp());
+            detector=frames;
             StructPollfd input = new StructPollfd();
             input.fd = fd;
             input.events = (short) OsConstants.POLLIN;
@@ -178,9 +190,11 @@ public final class PenWatcher extends IPenWatcher.Stub {
             while (!stopped) {
                 int count;
                 try {
-                    if (Os.poll(fds,frames.touching()?180:750)==0 || stopped){
-                        if(!stopped && frames.heartbeat(android.os.SystemClock.uptimeMillis())!=0)
-                            listener.state(PenFilter.TOUCHING,"");
+                    if (Os.poll(fds,frames.pollTimeout())==0 || stopped){
+                        if(!stopped){
+                            int state=frames.heartbeat(android.os.SystemClock.uptimeMillis());
+                            if(state!=0)listener.state(state,"");
+                        }
                         continue;
                     }
                     if ((input.revents & OsConstants.POLLIN) == 0) throw new IOException();

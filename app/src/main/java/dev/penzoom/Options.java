@@ -3,7 +3,11 @@ package dev.penzoom;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** Gesture choice, sensitivity and direction are the only persistent state. */
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Local settings. Only explicitly blocked app IDs are saved. */
 final class Options {
     private final SharedPreferences p;
     Options(Context c) { p=c.getSharedPreferences("penzoom",Context.MODE_PRIVATE); }
@@ -21,6 +25,30 @@ final class Options {
         p.edit().putInt("gestures",(on?mask|gesture:mask&~gesture)&Gestures.ALL).apply();
     }
     int triggers() { return enabled()?selections():0; }
+    private static String key(int flag) {
+        return switch(flag){
+            case Gestures.HELD -> "blocked.held";
+            case Gestures.TIP -> "blocked.tip";
+            case Gestures.CLICKS -> "blocked.clicks";
+            default -> throw new IllegalArgumentException("Select one gesture.");
+        };
+    }
+    Set<String> blocked(int flag) {
+        return new HashSet<>(p.getStringSet(key(flag),Collections.emptySet()));
+    }
+    void allow(int flag,String name,boolean allowed) {
+        if(name==null || name.isEmpty())throw new IllegalArgumentException("Missing package name.");
+        Set<String> blocked=blocked(flag);
+        if(!(allowed?blocked.remove(name):blocked.add(name)))return;
+        if(blocked.isEmpty())allowAll(flag);
+        else p.edit().putStringSet(key(flag),blocked).apply();
+    }
+    void allowAll(int flag) {p.edit().remove(key(flag)).apply();}
+    String[] blockedArray(int flag){return blocked(flag).toArray(new String[0]);}
+    AppRules rules(){
+        return new AppRules(blockedArray(Gestures.HELD),blockedArray(Gestures.TIP),blockedArray(Gestures.CLICKS));
+    }
+    int triggers(String name) {return rules().allowed(triggers(),name);}
     boolean reverse() { return p.getBoolean("reverse",false); }
     void reverse(boolean v) { p.edit().putBoolean("reverse",v).apply(); }
     int sense() { return Math.max(50,Math.min(200,p.getInt("sense",100))); }

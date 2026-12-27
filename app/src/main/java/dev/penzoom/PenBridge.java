@@ -25,6 +25,7 @@ final class PenBridge implements Pinch.Sink {
     private ServiceConnection connection;
     private boolean enabled,closed,ready;
     private int triggers;
+    private String[] held,tip,clicks;
     private long reconnectAfter;
     private final Runnable connectLater=this::connect;
     private IPenWatcher remote;
@@ -44,6 +45,9 @@ final class PenBridge implements Pinch.Sink {
         h.removeCallbacks(connectLater);
         disconnect();
         triggers=options.triggers();
+        held=options.blockedArray(Gestures.HELD);
+        tip=options.blockedArray(Gestures.TIP);
+        clicks=options.blockedArray(Gestures.CLICKS);
         enabled=triggers!=0;
         if(!enabled){hooks.event(0,"Pen Zoom is off.");return;}
         hooks.event(0,"Connecting to Shizuku…");
@@ -55,7 +59,7 @@ final class PenBridge implements Pinch.Sink {
         this.points=points;
         this.hooks=hooks;
         args=new Shizuku.UserServiceArgs(new ComponentName(c,PenWatcher.class))
-            .daemon(false).debuggable(false).processNameSuffix("pen").version(8);
+            .daemon(false).debuggable(false).processNameSuffix("pen").version(9);
         Shizuku.addBinderReceivedListener(received);
         Shizuku.addBinderDeadListener(died);
     }
@@ -101,7 +105,7 @@ final class PenBridge implements Pinch.Sink {
                                         points.point(kind,x,y,time);
                                 });
                             }
-                        },triggers);
+                        },triggers,held,tip,clicks);
                     } catch (Exception e) { fail("Cannot start live zoom. Retry Shizuku."); }
                 });
             }

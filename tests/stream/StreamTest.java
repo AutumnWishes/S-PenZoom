@@ -15,7 +15,8 @@ public final class StreamTest {
     private static final int SECOND_DOWN=0x105, SECOND_UP=0x106;
     private static final InputManagerGlobal sink=InputManagerGlobal.getInstance();
     private static final int W=800, H=1200;
-    private static int errors,acknowledged;
+    private static int errors,acknowledged,lost;
+    private static boolean allowBegin;
     private static LiveOutput output;
 
     private static Pinch create(int x,int y,boolean reverse) {
@@ -219,7 +220,9 @@ public final class StreamTest {
 
     public static void main(String[] args) throws Exception {
         output=new LiveOutput((code,msg)->{
-            if(code==18){
+            if(code==PenFilter.LOST){
+                lost++;
+            }else if(code==18){
                 MotionEvent move=sink.frames.get(sink.frames.size()-1);
                 assert msg.isEmpty() && move.action==ACTION_MOVE && move.injectionMode==1;
                 acknowledged++;
@@ -227,7 +230,14 @@ public final class StreamTest {
                 assert code==9 && !msg.isBlank();
                 errors++;
             }
-        });
+        },()->allowBegin);
+        Pinch blocked=create(400,600,false);
+        emit(blocked,BEGIN,blocked.min);
+        emit(blocked,MOVE,blocked.min);
+        emit(blocked,END,blocked.min);
+        stream();
+        assert lost==1 && errors==0 && acknowledged==0;
+        allowBegin=true;
         for(boolean reverse:new boolean[]{false,true}) {
             drag(400,600,true,false,reverse);
             drag(400,210,false,false,reverse);

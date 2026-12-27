@@ -1,11 +1,34 @@
 package dev.penzoom;
 
+import java.util.Objects;
+import java.util.function.Supplier;
+
 /** One verified pen node, one candidate or active stroke at a time. Only
  * qualified taps, armed hover, and active strokes send coordinates. */
 final class PenFrames {
     private final PenFilter filter;
     private final TipTracker tracker;
-    private final int triggers;
+    private final int enabled;
+    private final AppRules rules;
+    private final Supplier<String> foreground;
+    private final boolean filtering;
+    private int triggers;
+    private String app;
+    // Only this tiny snapshot is shared with the output thread. A null name
+    // represents an unfiltered gesture while the task name is unavailable.
+    private static final class Target {
+        final String name;
+        Target(String name){this.name=name;}
+    }
+    private volatile Target target;
+    boolean canBegin(Supplier<String> displayApp){
+        if(!filtering)return true;
+        Target expected=target;
+        return expected!=null && Objects.equals(expected.name,displayApp.get()) && expected==target;
+    }
+    private long checkedAt;
+    private boolean firstMove;
+    private static final int RECHECK_MS=80;
     private boolean touching,ranged,held,waiting,active,blocked,armSent;
     private boolean rangeBroken;
     private int buttonEdges,tipEdges;
@@ -23,22 +46,54 @@ final class PenFrames {
         this(filter,tracker,requireButton?Gestures.HELD:Gestures.TIP);
     }
     PenFrames(PenFilter filter,TipTracker tracker,int triggers) {
+        this(filter,tracker,triggers,AppRules.EMPTY,()->null);
+    }
+    PenFrames(PenFilter filter,TipTracker tracker,int triggers,AppRules rules,Supplier<String> foreground) {
         this.filter=filter;
         this.tracker=tracker;
-        this.triggers=triggers & Gestures.ALL;
+        this.enabled=this.triggers=triggers & Gestures.ALL;
+        this.rules=rules;
+        this.foreground=foreground;
+        filtering=rules.needed(enabled);
         ranged=filter.inRange();
         touching=blocked=filter.touching();
         // A pre-existing button hold can qualify a tap, never a click.
         held=ranged && filter.button();
     }
     boolean touching(){return active;}
+    // No task lookups while idle or when every enabled gesture allows every app.
+    // All app checks run off the UI thread, before a gesture can reserve a touch.
+    int pollTimeout(){
+        return filtering && (active || armedAt>=0 || waiting)?RECHECK_MS:active?180:750;
+    }
+    private boolean appChanged(long now,boolean edge,boolean wasDown){
+        if(!filtering)return false;
+        boolean pending=active || (waiting && now-firstUp<PenFilter.TAP_WINDOW_MS) ||
+                (armedAt>=0 && now-armedAt<PenFilter.ARM_WINDOW_MS);
+        if(!edge && (!pending || (!firstMove && now-checkedAt<RECHECK_MS)))return false;
+        firstMove=false;
+        // Check both sides of a tap, both button clicks and the first drag.
+        // A lift from a simple tap still belongs to the app of its down event.
+        boolean linked=pending || wasDown ||
+                (pressedAt>=0 && now-pressedAt<=PenFilter.CLICK_MAX_MS) ||
+                (firstClickAt>=0 && now-firstClickAt<=PenFilter.CLICK_GAP_MS);
+        String next=foreground.get();
+        boolean switched=!Objects.equals(app,next);
+        app=next;checkedAt=now;
+        triggers=rules.allowed(enabled,next);
+        return switched && linked;
+    }
     int heartbeat(long now) {
+        if(filtering && ((waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS) ||
+                (armedAt>=0 && now-armedAt>=PenFilter.ARM_WINDOW_MS)))return cancel(PenFilter.EXPIRED,now);
+        if(appChanged(now,false,touching))return cancel(PenFilter.LOST,now);
         if(!active || now-lastHeartbeat<160)return 0;
         lastHeartbeat=now;
         return PenFilter.TOUCHING;
     }
     private void clear(){
-        waiting=active=armSent=false;
+        target=null;
+        waiting=active=armSent=firstMove=false;
         x=y=firstX=firstY=0;
         firstUp=0;
         pressedAt=firstClickAt=armedAt=-1;
@@ -48,7 +103,8 @@ final class PenFrames {
     }
     private int begin(int type,long now){
         clear();
-        active=true;lastHeartbeat=now;
+        if(filtering)target=new Target(app);
+        active=firstMove=true;lastHeartbeat=now;
         point(type,now);
         return PenFilter.TOUCHING;
     }
@@ -124,7 +180,7 @@ final class PenFrames {
         filter.event(type,code,value);
         if(type!=0)return 0;
         if(code==3){
-            tracker.reset();clear();
+            tracker.reset();clear();app=null;
             touching=ranged=held=blocked=rangeBroken=false;
             buttonEdges=tipEdges=0;lastReport=-1;
             return PenFilter.LOST;
@@ -137,9 +193,11 @@ final class PenFrames {
         boolean invalid=rangeBroken || tipEdges>1 || now<lastReport || now<0;
         boolean bounce=buttonEdges>1;
         buttonEdges=tipEdges=0;rangeBroken=false;lastReport=now;
-        if(!ranged)return cancel(wasRanged?PenFilter.OUT:0,now);
-        if(triggers==0)return cancel(0,now);
+        if(!ranged){app=null;return cancel(wasRanged?PenFilter.OUT:0,now);}
+        if(appChanged(now,held!=wasHeld || touching!=wasDown,wasDown))
+            return cancel(PenFilter.LOST,now);
         if(invalid)return cancel(PenFilter.LOST,now);
+        if(triggers==0)return cancel(0,now);
         if(bounce)return cancel(PenFilter.RELEASED,now);
         if(held!=wasHeld)return buttonChange(now,wasDown,wasRanged);
         if(blocked){

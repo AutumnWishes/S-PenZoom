@@ -74,6 +74,11 @@ public final class ZoomService extends AccessibilityService {
         bridge=new PenBridge(this,this::onBridge,this::onPoint);
         reconnect();
     }
+    void filtersChanged(){
+        // Invalidate the old listener as well as any pending contact. Rapid
+        // edits during the rebind delay all use the latest saved settings.
+        if(current==this && opt.triggers()!=0)reconnect();
+    }
     void reconnect(){
         stop(true);watching=false;
         penStatus=opt.triggers()!=0?"Checking the S Pen…":"Off";

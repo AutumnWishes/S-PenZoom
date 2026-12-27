@@ -233,8 +233,133 @@ public final class ServiceTest {
         check(count(BEGIN)>0);opt.select(Gestures.CLICKS,false);service.reconnect();
         off();check(!service.watching && count(CANCEL)==1);
     }
+    private static final String PHOTO="example.photo", OTHER="example.photo.editor";
+    private static final int[] SHORTCUTS={Gestures.HELD,Gestures.TIP,Gestures.CLICKS};
+    private static String foreground;
+    private static void setAllowed(String pkg,int mask){
+        for(int flag:SHORTCUTS)opt.allow(flag,pkg,(mask&flag)!=0);
+    }
+    private static void applyFilters(String pkg){
+        foreground=pkg;
+        service.filtersChanged();
+        advance(20);off();
+        frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers,
+                opt.rules(),()->foreground);
+        frame(1,PEN,1,3,0,3665,3,1,7940);
+    }
+    private static void appSettings(){
+        boot(Gestures.ALL);
+        for(int flag:SHORTCUTS)check(opt.blocked(flag).isEmpty());
+        check(opt.triggers(PHOTO)==Gestures.ALL && opt.triggers(null)==Gestures.ALL);
+        setAllowed(PHOTO,Gestures.HELD);
+        setAllowed(OTHER,Gestures.CLICKS);
+        Options restored=new Options(service);
+        check(restored.triggers(PHOTO)==Gestures.HELD && restored.triggers(OTHER)==Gestures.CLICKS);
+        check(restored.triggers("example.new")==Gestures.ALL && restored.triggers(null)==0);
+        check(restored.blocked(Gestures.TIP).size()==2);
+        AppRules saved=opt.rules();
+        restored.blocked(Gestures.TIP).clear();
+        check(opt.blocked(Gestures.TIP).size()==2);
+        opt.allow(Gestures.TIP,PHOTO,true);
+        opt.allow(Gestures.TIP,PHOTO,true);
+        check(restored.blocked(Gestures.TIP).equals(java.util.Set.of(OTHER)));
+        check(saved.allowed(Gestures.ALL,PHOTO)==Gestures.HELD);
+        opt.allowAll(Gestures.CLICKS);
+        check(restored.triggers(PHOTO)==Gestures.ALL && restored.triggers(OTHER)==Gestures.CLICKS);
+        check(restored.triggers(null)==Gestures.CLICKS);
+        opt.enabled(false);
+        check(restored.triggers(PHOTO)==0 && restored.triggers(OTHER)==0);
+        opt.enabled(true);opt.select(Gestures.CLICKS,false);
+        check(restored.triggers(OTHER)==0 && restored.triggers(PHOTO)==(Gestures.HELD|Gestures.TIP));
+        opt.select(Gestures.CLICKS,true);
+        check(new Options(service).triggers(OTHER)==Gestures.CLICKS);
+        for(int flag:SHORTCUTS)opt.allowAll(flag);
+        check(restored.triggers(OTHER)==Gestures.ALL && restored.triggers(null)==Gestures.ALL);
+        // With no active exceptions, the default path needs no foreground lookup.
+        boot(Gestures.TIP);opt.allow(Gestures.CLICKS,PHOTO,false);
+        frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers,
+                opt.rules(),()->{throw new AssertionError("unnecessary app lookup");});
+        frame(1,PEN,1,3,0,3665,3,1,7940);
+        begin();move(6200);check(zoom()>1);frame(1,TIP,0);off();
+    }
+    /** Every global/app combination must be enforced before a temporary
+     * input window is created, including a completely blocked package. */
+    private static void appCombinations(){
+        for(int global=0;global<=Gestures.ALL;global++){
+            for(int allowed=0;allowed<=Gestures.ALL;allowed++){
+                for(int flag:SHORTCUTS){
+                    boot(global);setAllowed(PHOTO,allowed);
+                    check(opt.triggers(PHOTO)==(global&allowed) && opt.triggers(OTHER)==global);
+                    applyFilters(PHOTO);
+                    boolean expect=(global&allowed&flag)!=0;
+                    if(flag==Gestures.HELD)hold();
+                    if(flag==Gestures.CLICKS)doubleClick();else tap();
+                    advance(45);
+                    check((WindowManager.pad!=null)==expect);
+                    frame(1,TIP,1);advance(55);move(6200);
+                    if(expect){silent();check(zoom()>1);}
+                    else {off();check(phases.isEmpty());}
+                    frame(1,TIP,0);off();
+                }
+            }
+        }
+        // A disabled click shortcut cannot take the next touch away from
+        // an enabled screen double-tap, even within the 1.5 s click window.
+        boot(Gestures.ALL);setAllowed(PHOTO,Gestures.TIP);applyFilters(PHOTO);
+        doubleClick();advance(50);off();tap();advance(50);
+        check(WindowManager.pad!=null && !service.strokeActive());
+        frame(1,TIP,1);advance(55);move(6200);silent();check(zoom()>1);
+        frame(1,TIP,0);off();
+        // Missing foreground information must not bypass a block list.
+        boot(Gestures.ALL);setAllowed(PHOTO,Gestures.CLICKS);applyFilters(null);
+        tap();off();doubleClick();check(WindowManager.pad!=null);
+        frame(1,TIP,1);advance(55);move(6200);silent();check(zoom()>1);
+        frame(1,TIP,0);off();
+    }
+    private static void appChanges(){
+        // Keep the same worker alive as the foreground changes.
+        boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(PHOTO);
+        tap();off();foreground=OTHER;advance(40);
+        tap();advance(60);check(WindowManager.pad!=null);
+        foreground=PHOTO;frame(1,TIP,1);move(6200);advance(80);
+        off();check(phases.isEmpty());frame(1,TIP,0);
+        // Neither a pending click pair nor its armed contact crosses apps.
+        boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(OTHER);
+        click();foreground=PHOTO;advance(55);click();off();
+        foreground=OTHER;advance(400);doubleClick();check(WindowManager.pad!=null);
+        foreground=PHOTO;advance(45);frame(1,TIP,1);advance(55);move(6200);
+        off();check(phases.isEmpty());frame(1,TIP,0);
+        // No movement is needed to remove a stale hover target. A shortcut
+        // must not be handed from one allowed package to another, either.
+        boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(OTHER);
+        doubleClick();check(WindowManager.pad!=null);foreground="example.new";
+        advance(frames.pollTimeout());
+        int state=frames.heartbeat(time());if(state!=0)events.event(state,"");
+        off();check(phases.isEmpty());
+        // Tapping a link can change the foreground before the first lift.
+        // Its release must never reserve the next touch in the new app.
+        boot(Gestures.TIP);setAllowed(PHOTO,0);applyFilters(OTHER);
+        frame(1,TIP,1);foreground="example.new";advance(60);frame(1,TIP,0);
+        off();check(phases.isEmpty());
+        // A foreground switch during the two-frame surface handoff is
+        // visible to the output worker even before the next pen report.
+        boot(Gestures.TIP);setAllowed(PHOTO,0);applyFilters(OTHER);
+        first();frame(1,TIP,1);
+        check(frames.canBegin(()->OTHER));
+        check(!frames.canBegin(()->PHOTO) && !frames.canBegin(()->null));
+        frame(1,TIP,0);off();check(!frames.canBegin(()->OTHER));
+        // A running pinch must be cancelled rather than carried into a
+        // blocked app. A filter edit must also cancel any pending contact.
+        boot(Gestures.TIP);setAllowed(PHOTO,0);applyFilters(OTHER);
+        begin();move(6200);check(zoom()>1);
+        long moves=count(MOVE);foreground=PHOTO;advance(250);move(5500);
+        off();check(count(CANCEL)==1 && count(MOVE)==moves);
+        boot(Gestures.ALL);applyFilters(OTHER);doubleClick();check(WindowManager.pad!=null);
+        opt.allow(Gestures.CLICKS,OTHER,false);service.filtersChanged();
+        off();advance(1600);off();check(phases.isEmpty());
+    }
     public static void main(String[] args){
-        settings();clickModes();
+        settings();clickModes();appSettings();appCombinations();appChanges();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();
@@ -262,6 +387,6 @@ public final class ServiceTest {
         boot();frame(1,TIP,1);frame(1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         boot();frame(1,TIP,1,1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         service.onDestroy();
-        System.out.println("All trigger combinations, axis lock and invisible contact passed "+checks+" checks.");
+        System.out.println("Global and per-app gestures, app switches, axis lock and invisible contact passed "+checks+" checks.");
     }
 }

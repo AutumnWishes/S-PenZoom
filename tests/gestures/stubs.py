@@ -270,7 +270,9 @@ stub('dev/penzoom/IPenWatcher','''class IPenWatcher{
  static IPenListener listener;
  static class Stub{static IPenWatcher asInterface(android.os.IBinder b){return new IPenWatcher();}}
  static String[] held,tip;
- void start(IPenListener l,int flags,String[] h,String[] t){
+ static boolean protectWriting,longerGap;
+ void start(IPenListener l,int flags,String[] h,String[] t,boolean writing,boolean longer){
+  protectWriting=writing;longerGap=longer;
   mask=flags;listener=l;held=h;tip=t;l.state(7,"Connected");
  }
  static long sentStroke;

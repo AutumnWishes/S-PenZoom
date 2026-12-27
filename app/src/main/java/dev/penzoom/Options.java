@@ -58,6 +58,10 @@ final class Options {
         return new AppRules(blockedArray(Gestures.HELD),blockedArray(Gestures.TIP));
     }
     int triggers(String name) {return rules().allowed(triggers(),name);}
+    boolean protectWriting() { return p.getBoolean("protectWriting",true); }
+    void protectWriting(boolean v) { p.edit().putBoolean("protectWriting",v).apply(); }
+    boolean longerGap() { return p.getBoolean("longerGap",false); }
+    void longerGap(boolean v) { p.edit().putBoolean("longerGap",v).apply(); }
     boolean showPinchGuide() { return p.getBoolean("showPinchGuide",false); }
     void showPinchGuide(boolean v) { p.edit().putBoolean("showPinchGuide",v).apply(); }
     boolean reverse() { return p.getBoolean("reverse",false); }

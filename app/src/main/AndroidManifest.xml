@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.penzoom" android:versionCode="14" android:versionName="0.7.5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.penzoom" android:versionCode="15" android:versionName="0.7.6">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="true"/>
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
@@ -8,7 +8,7 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
-    <application android:label="@string/app_name" android:icon="@drawable/pen" android:allowBackup="false" android:theme="@style/Theme" android:supportsRtl="true" android:usesCleartextTraffic="false">
+    <application android:label="@string/app_name" android:icon="@mipmap/pen" android:roundIcon="@mipmap/pen" android:allowBackup="false" android:theme="@style/Theme" android:supportsRtl="true" android:usesCleartextTraffic="false">
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="dev.penzoom.shizuku"
             android:multiprocess="false" android:enabled="true" android:exported="true"

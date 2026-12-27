@@ -16,7 +16,8 @@ final class Pinch {
     private final Bounds pen,contacts;
     private final double gain;
     private double range;
-    private record Span(float min,float max) {}
+    private float nextGrowRadius;
+    private record Span(float min,float opening,float max) {}
     private final Span horizontalSpan,verticalSpan;
     private enum Axis { UNDECIDED, HORIZONTAL, VERTICAL }
     private Axis dragAxis=Axis.UNDECIDED;
@@ -35,12 +36,17 @@ final class Pinch {
 
     private static Span span(float length,float d,int minSpan,int tapSlop){
         float room=Math.min(1250f,length*.5f);
-        float lo=Math.max(12f,Math.max(68*d,Math.max(minSpan*.5f,tapSlop)+5*d));
-        if(room<lo*1.22f)lo=Math.max(12f,Math.max(minSpan*.5f+2*d,room*.58f));
-        if(room<lo*1.1f)return null;
-        // Zoom-out begins at the widest span. Keep it compact on both axes,
-        // including on every restart. The number of spans remains unlimited.
-        return new Span(lo,Math.min(room,lo*1.5f));
+        float opening=Math.max(12f,Math.max(68*d,Math.max(minSpan*.5f,tapSlop)+5*d));
+        boolean compact=room<opening*1.22f;
+        if(compact)opening=Math.max(12f,Math.max(minSpan*.5f+2*d,room*.58f));
+        if(room<opening*1.1f)return null;
+        float hi=Math.min(room,opening*1.5f);
+        // Only the first DOWN needs separation from the pen's first tap.
+        // Use more inward travel on later pairs and during zoom-out without
+        // widening the pinch or going below the device's minimum scaling span.
+        float floor=Math.max(68*d,Math.max(minSpan*.5f+3*d,hi*.5f));
+        float lo=compact?opening:Math.min(opening,Math.max(12f,floor));
+        return new Span(lo,opening,hi);
     }
 
     static Pinch create(float x,float y,float left,float top,float right,float bottom,
@@ -77,7 +83,8 @@ final class Pinch {
         // safe two-finger span. The pen's control axis stays the same.
         vertical=horizontalSpan==null || (axis==Axis.VERTICAL && verticalSpan!=null);
         Span span=vertical?verticalSpan:horizontalSpan;
-        min=radius=span.min;
+        min=span.min;
+        nextGrowRadius=span.opening;
         max=span.max;
         range=Math.log((double)max/min);
         float marginX=vertical?0:max,marginY=vertical?max:0;
@@ -116,9 +123,10 @@ final class Pinch {
         while(Math.abs(pending)>EPS){
             boolean grow=pending>0;
             if(!open){
-                position=grow?0:range;
-                radius=grow?min:max;
+                radius=grow?nextGrowRadius:max;
+                position=Math.log((double)radius/min);
                 if(!sink.send(BEGIN,this))return false;
+                nextGrowRadius=min;
                 open=true;
             }
             double target=Math.max(0,Math.min(range,position+pending));

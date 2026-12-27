@@ -2,7 +2,7 @@
 
 Use a Samsung S Pen to pinch-zoom in Android apps with a single drag. The foreground app handles the two simulated fingertip contacts and sets the zoom limits. The pinch circles are off by default.
 
-## Gestures in 0.7.5
+## Gestures in 0.7.6
 
 Open **Pen Zoom → Zoom gestures** and turn on any combination. Each switch works independently. Turning both off disconnects the pen helper. The separate **Enable Pen Zoom** switch pauses all gestures without changing your selection. Upgrading keeps both screen gestures and their app filters as you set them. If only the retired button shortcut was enabled, choose a screen gesture to resume zooming.
 
@@ -15,6 +15,12 @@ Pressing the button alone never starts Pen Zoom. Lifting the tip ends the drag. 
 
 **Drag right or up to zoom in. Drag left or down to zoom out.** The first clear movement locks the axis until lift. If you start horizontally, a purely vertical movement has no effect. Reverse on the locked axis to undo zoom. Pause by holding still. To change axes, lift and start a new gesture. **Reverse direction** swaps both axes.
 
+## Writing with the S Pen
+
+**Pause double-tap while writing** is on by default under **Zoom gestures**. After a writing stroke, nearby dots and strokes go straight to your app. Each one restarts a 1.2-second pause. You can still zoom by holding the S Pen button through both taps and the drag if that gesture is enabled and allowed in the app. With only plain double-tap enabled, zoom pauses while you write.
+
+Pen Zoom uses movement and timing to estimate when you are writing. It temporarily remembers the last stroke endpoint on the device. Moving to another area or taking the pen out of hover range lets you zoom again immediately. A short drag can look like writing, and a dot followed by another mark can look like a double-tap before the first stroke. For reliable button-only zoom in a notes app, enable **S Pen button + double-tap**, allow it in that app, and block the app under **Double-tap screen only → App filter**.
+
 ## Developer settings
 
 In **Zoom settings → Developer settings**, turn on **Show pinch circles** to see the two simulated fingers in any app during a Pen Zoom drag. Start with a sideways drag to move the fingers and circles horizontally. Start with an up or down drag to move them vertically. The circles move apart to zoom in and together to zoom out. They stay still when you pause and disappear when you lift. The guide cannot take taps or focus and has no banner. It shows the positions Pen Zoom requests. The receiving app decides whether to zoom.
@@ -23,7 +29,7 @@ Pen Zoom keeps the simulated fingers closer together and away from the edges res
 
 Near an edge, Pen Zoom shifts the pinch center inward. If the window is too narrow or short for a pinch along your chosen axis, the fingers and circles use the other axis. Your pen still controls zoom along the axis you chose.
 
-On long drags the circles can jump back to their starting distance as Pen Zoom begins another pinch. Between pairs in the same drag, Pen Zoom leaves both fingers up for at least 35 ms so apps that sample touches once per frame have a chance to see the release. This adds no wait to the first pinch.
+On long drags the circles reset when Pen Zoom begins another pinch. To reduce interruptions, the fingers can move closer together before resetting. The default gap between pairs is now 18 ms. If a game misses the release, gets stuck or reverses direction, enable **Longer pause between pinches** to restore the previous 35 ms gap. Neither setting adds a delay to the first pinch.
 
 ## App filters
 
@@ -61,7 +67,7 @@ Use Python 3 and a JDK such as 17 or 21. Run the following from the repository r
 sh tests/run.sh
 ```
 
-The host tests simulate pen reports, Android input dispatch, gesture settings, all 32 combinations of global switches, per-app switches and gesture attempts, app changes, trigger overlap, timeouts, axis locking, pauses, reversals, pinch restarts, the optional guide and the butterfly test. A real device is required to verify Samsung shortcuts and delivery to a particular app.
+The host tests simulate pen reports, Android input dispatch, gesture settings, all 32 combinations of global switches, per-app switches and gesture attempts, app changes, trigger overlap, handwriting, timeouts, axis locking, pauses, reversals, both pinch restart timings, the optional guide and the butterfly test. A real device is required to verify Samsung shortcuts and delivery to a particular app.
 
 For an APK, also set ANDROID_HOME to an Android SDK containing platform 36 and build tools 36.1.0.
 
@@ -69,7 +75,7 @@ For an APK, also set ANDROID_HOME to an Android SDK containing platform 36 and b
 python3 build.py --unsigned
 ```
 
-The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.5-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
+The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.6-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
 
 The original maintainer can use `python3 build.py --update` with PENZOOM_PROJECT set to the external directory containing the original signing files. The builder checks the certificate before and after signing. Keep keys, passwords and local configuration out of the repository.
 

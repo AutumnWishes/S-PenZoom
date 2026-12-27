@@ -17,8 +17,9 @@ final class LiveOutput {
     private final Method inject;
     private final HandlerThread thread=new HandlerThread("Pinch");
     private final Handler h;
-    // Allow one contact-free frame even when an app samples at 30 Hz.
-    private static final int RESTART_GAP_MS=35;
+    // Leave both fingers up for just over one 60 Hz frame by default.
+    // Slower apps can use the previous interval for a 30 Hz sample.
+    private final int restartGapMs;
     private long down,ownerStroke,restartAfter;
     private int count;
     private float x,y,r,base;
@@ -30,6 +31,10 @@ final class LiveOutput {
     private final LongPredicate canBegin;
 
     LiveOutput(IPenListener listener,LongPredicate canBegin) throws Exception {
+        this(listener,canBegin,false);
+    }
+    LiveOutput(IPenListener listener,LongPredicate canBegin,boolean longerGap) throws Exception {
+        restartGapMs=longerGap?35:18;
         this.listener=listener;
         this.canBegin=canBegin;
         Class<?> type=Class.forName("android.hardware.input.InputManagerGlobal");
@@ -138,7 +143,7 @@ final class LiveOutput {
                 count=1;
                 event(MotionEvent.ACTION_UP,1,true);
                 count=0;
-                restartAfter=SystemClock.uptimeMillis()+RESTART_GAP_MS;
+                restartAfter=SystemClock.uptimeMillis()+restartGapMs;
             }
             h.removeCallbacks(expired);
             if(count>0) h.postDelayed(expired,1300);

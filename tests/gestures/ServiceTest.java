@@ -281,6 +281,51 @@ public final class ServiceTest {
         moveTo(800,7940);check(Math.abs(zoom()-1)<.0001);
         frame(1,TIP,0);off();
     }
+    private static void writeLoop(){
+        // A small loop travels beyond the tap tolerance and returns to the
+        // starting point before the tip lifts.
+        frame(1,TIP,1);moveTo(3865,7940);moveTo(3865,8140);
+        moveTo(3665,8140);moveTo(3665,7940);frame(1,TIP,0);
+        off();check(phases.isEmpty());
+    }
+    private static void writingGuard(){
+        boot(false);check(opt.protectWriting());writeLoop();
+        // Dots and a following stroke stay with the writing app. Even a
+        // temporary pad after a dot would intercept the next pen contact.
+        advance(40);tap();off();advance(45);tap();off();
+        advance(45);frame(1,TIP,1);advance(55);move(7000);off();
+        move(7940);frame(1,TIP,0);off();
+        check(service.detectedCount==0 && phases.isEmpty());
+        // Each protected lift extends the quiet period. Keep the pen in
+        // range and resume plain zoom after a full pause without reconnecting.
+        advance(900);tap();off();advance(500);tap();off();
+        advance(1200);begin();move(6900);check(zoom()>1);frame(1,TIP,0);off();
+
+        // A tap on a toolbar followed by a stroke elsewhere should not cost
+        // us the first letter, even if it lands inside the double-tap window.
+        boot(false);moveTo(1500,7940);tap();check(WindowManager.pad!=null);
+        advance(55);moveTo(3665,7940);writeLoop();advance(45);tap();off();
+        // Another area stays immediately usable. A real zoom also must not
+        // be classified as a writing stroke on the following plain double tap.
+        moveTo(6000,7940);tap();check(WindowManager.pad!=null);
+        frame(1,TIP,1);advance(55);move(6900);check(zoom()>1);
+        frame(1,TIP,0);off();advance(50);tap();check(WindowManager.pad!=null);
+        advance(340);off();
+
+        // An intentional button-held zoom remains available during writing
+        // and still respects its own per-app block list.
+        boot(Gestures.ALL);writeLoop();begin();move(6900);
+        check(zoom()>1);frame(1,TIP,0);frame(1,BUTTON,0);off();
+        boot(Gestures.ALL);setAllowed(PHOTO,Gestures.TIP);applyFilters(PHOTO);
+        writeLoop();hold();tap();off();advance(60);
+        frame(1,TIP,1);advance(55);move(6900);off();frame(1,TIP,0);frame(1,BUTTON,0);off();
+        check(service.detectedCount==0 && phases.isEmpty());
+
+        // The opt-out restores immediate plain zoom after the same loop.
+        boot(false);opt.protectWriting(false);applyFilters(PHOTO);
+        check(!new Options(service).protectWriting());
+        writeLoop();begin();move(6900);check(zoom()>1);frame(1,TIP,0);off();
+    }
     static void screenOnly(){
         boot(false);tap();advance(331);off();
         boot(false);begin();move(6500);frame(1,BUTTON,1);off();check(count(BEGIN)==2 && count(END)==2);
@@ -379,7 +424,7 @@ public final class ServiceTest {
         service.filtersChanged();
         advance(20);off();
         frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers,
-                opt.rules(),()->foreground);
+                opt.rules(),()->foreground,opt.protectWriting());
         frame(1,PEN,1,3,0,3665,3,1,7940);
     }
     private static void appSettings(){
@@ -589,7 +634,7 @@ public final class ServiceTest {
         repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();guideAxes();gestureEdges();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
-        screenOnly();
+        screenOnly();writingGuard();
         handoff();
         longDrag(false);longDrag(true);
         boot();tap();advance(80);frame(1,TIP,1);move(6400);off();check(phases.isEmpty());
@@ -614,6 +659,6 @@ public final class ServiceTest {
         boot();frame(1,TIP,1);frame(1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         boot();frame(1,TIP,1,1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         service.onDestroy();
-        System.out.println("Global and per-app gestures, app switches, axis lock and pinch circles passed "+checks+" checks.");
+        System.out.println("Global and per-app gestures, app switches, writing guard, axis lock and pinch circles passed "+checks+" checks.");
     }
 }

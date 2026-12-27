@@ -11,6 +11,7 @@ final class PenFrames {
     private final AppRules rules;
     private final Supplier<String> foreground;
     private final boolean filtering;
+    private final boolean protectWriting;
     private int triggers;
     private String app;
     // The two workers can see different foreground samples. Keep the first
@@ -57,7 +58,12 @@ final class PenFrames {
         this(filter,tracker,triggers,AppRules.EMPTY,()->null);
     }
     PenFrames(PenFilter filter,TipTracker tracker,int triggers,AppRules rules,Supplier<String> foreground) {
+        this(filter,tracker,triggers,rules,foreground,true);
+    }
+    PenFrames(PenFilter filter,TipTracker tracker,int triggers,AppRules rules,Supplier<String> foreground,
+              boolean protectWriting) {
         this.filter=filter;
+        this.protectWriting=protectWriting;
         this.tracker=tracker;
         this.enabled=this.triggers=triggers & Gestures.ALL;
         this.rules=rules;
@@ -82,6 +88,7 @@ final class PenFrames {
         boolean linked=pending || wasDown;
         String next=foreground.get();
         if(next!=null && next.isEmpty())next=null;
+        if(app!=null && !app.equals(next))tracker.clearWriting();
         checkedAt=now;
         triggers=rules.allowed(enabled,next);
         // A failed lookup pauses only gestures that actually have exclusions.
@@ -97,6 +104,7 @@ final class PenFrames {
         return switched;
     }
     int heartbeat(long now) {
+        tracker.expireWriting(now);
         if(filtering && waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS)
             return cancel(PenFilter.EXPIRED,now);
         if(appChanged(now,false,touching))return cancel(PenFilter.LOST,now);
@@ -169,7 +177,7 @@ final class PenFrames {
         if(!ranged){app=null;return cancel(wasRanged?PenFilter.OUT:0,now);}
         if(appChanged(now,held!=wasHeld || touching!=wasDown,wasDown))
             return cancel(PenFilter.LOST,now);
-        if(invalid)return cancel(PenFilter.LOST,now);
+        if(invalid){tracker.clearWriting();return cancel(PenFilter.LOST,now);}
         if(triggers==0)return cancel(0,now);
         if(bounce)return cancel(PenFilter.RELEASED,now);
         if(held!=wasHeld)return buttonChange(now,wasDown,wasRanged);
@@ -186,18 +194,24 @@ final class PenFrames {
             return heartbeat(now);
         }
         boolean tapEnabled=(triggers & (held?Gestures.HELD:Gestures.TIP))!=0;
-        if(waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS){
+        // Only observe potential first taps. A genuine zoom drag must never
+        // suppress the next gesture, and held taps always use their own rules.
+        boolean guard=protectWriting && !held && tapEnabled;
+        boolean second=waiting && !wasDown && touching;
+        boolean distant=second && !tracker.near(firstX,firstY);
+        if(waiting && (now-firstUp>=PenFilter.TAP_WINDOW_MS || (guard && distant))){
             clear();
-            // A late contact can be the first tap of a fresh screen pair.
-            tracker.frame(now,true,touching,!tapEnabled);
+            // A late contact can start a fresh pair. Track a new stroke away
+            // from a preceding tap too, e.g. writing after choosing a pen tool.
+            tracker.frame(now,true,touching,!tapEnabled,guard);
             return PenFilter.EXPIRED;
         }
-        if(waiting && !wasDown && touching){
+        if(second){
             tracker.frame(now,true,true,true);
-            if(!tracker.near(firstX,firstY))return cancel(PenFilter.EXPIRED,now);
+            if(distant)return cancel(PenFilter.EXPIRED,now);
             return begin(now);
         }
-        if(tracker.frame(now,true,touching,!tapEnabled)){
+        if(tracker.frame(now,true,touching,!tapEnabled,guard)){
             waiting=true;firstUp=now;
             firstX=tracker.x();firstY=tracker.y();
             point(held?PenFilter.HELD_TAP:PenFilter.TAP,now);

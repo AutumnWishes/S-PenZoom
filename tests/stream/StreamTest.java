@@ -209,7 +209,7 @@ public final class StreamTest {
 
     // An app sampling contact state once per frame needs a chance to see
     // both fingers up before a long drag restarts at the opposite span.
-    private static void restartGap(){
+    private static void restartGap(int expectedGap){
         Pinch p=create(400,600,false);
         stroke++;
         long start=uptimeMillis();
@@ -220,11 +220,12 @@ public final class StreamTest {
         for(MotionEvent e:sink.frames){
             if(e.action==ACTION_UP)lift=e.time;
             if(e.action==ACTION_DOWN && lift>=0){
-                assert e.time-lift>=34 && e.time-lift<=35 : "Missing gap between pinch pairs";
+                assert e.time-lift==expectedGap : "Unexpected restart gap of "+(e.time-lift)+" ms";
                 restarts++;
             }
         }
         assert restarts>0 && p.open();
+        assert uptimeMillis()-start==(long)restarts*expectedGap : "Wait only between pairs";
         p.finish(StreamTest::send,false);
         sink.frames.clear();
 
@@ -246,7 +247,7 @@ public final class StreamTest {
         now=uptimeMillis();
         Handler.advance(12);
         emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
-        assert uptimeMillis()-now==35 : "Wait only for the remainder of the gap";
+        assert uptimeMillis()-now==expectedGap : "Wait only for the remainder of the gap";
         Handler.advance(40);
         now=uptimeMillis();
         emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
@@ -347,7 +348,7 @@ public final class StreamTest {
     }
 
     public static void main(String[] args) throws Exception {
-        output=new LiveOutput((id,code,msg)->{
+        IPenListener listener=(id,code,msg)->{
             if(code!=PenFilter.LOST)assert id==stroke;
             if(code==PenFilter.LOST){
                 lastLost=id;
@@ -360,7 +361,8 @@ public final class StreamTest {
                 assert code==9 && !msg.isBlank();
                 errors++;
             }
-        },id->allowBegin && id==stroke);
+        };
+        output=new LiveOutput(listener,id->allowBegin && id==stroke);
         Pinch blocked=lockedPinch();
         emit(blocked,BEGIN,blocked.min);
         emit(blocked,MOVE,blocked.min);
@@ -378,11 +380,15 @@ public final class StreamTest {
         pauseAndResume(false);
         pauseAndResume(true);
         butterfly();
-        restartGap();
+        restartGap(18);
         delayedStroke();
+        output.close();
+        output=new LiveOutput(listener,id->allowBegin && id==stroke,true);
+        restartGap(35);
+        butterfly();
         workerFailures();
         rejectedLift();
         closeDuringStroke();
-        System.out.println("JVM stream checks passed (butterfly, axis lock, verified move and lift, multi-span drag, restart gap, reversal, 70-second pause, stale frames, recovery).");
+        System.out.println("JVM stream checks passed (butterfly, axis lock, verified move and lift, multi-span drag, 18 and 35 ms restart gaps, reversal, 70-second pause, stale frames, recovery).");
     }
 }

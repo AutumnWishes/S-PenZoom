@@ -29,13 +29,13 @@ public final class PenWatcher extends IPenWatcher.Stub {
     public PenWatcher() {}
 
     @Override public synchronized void start(IPenListener listener,int triggers,
-            String[] held,String[] tip) {
+            String[] held,String[] tip,boolean protectWriting,boolean longerGap) {
         if (closed || listener == null || owner!=-1 || triggers==0 || (triggers & ~Gestures.ALL)!=0) return;
         owner=android.os.Binder.getCallingUid();
         try {
             listener.asBinder().linkToDeath(this::destroy,0);
-            current = new Session(listener,triggers,new AppRules(held,tip));
-            output = new LiveOutput(listener,current::canBegin);
+            current = new Session(listener,triggers,new AppRules(held,tip),protectWriting);
+            output = new LiveOutput(listener,current::canBegin,longerGap);
             listener.state(7, "Live pinch ready.");
             current.start();
         } catch (Exception | LinkageError fault) {
@@ -63,6 +63,7 @@ public final class PenWatcher extends IPenWatcher.Stub {
         private final IPenListener listener;
         private final int triggers;
         private final AppRules rules;
+        private final boolean protectWriting;
         private volatile boolean stopped;
         private volatile PenFrames detector;
         private final ForegroundApp outputFocus=new ForegroundApp();
@@ -73,11 +74,12 @@ public final class PenWatcher extends IPenWatcher.Stub {
         }
         private volatile Process discovery;
 
-        Session(IPenListener listener,int triggers,AppRules rules) {
+        Session(IPenListener listener,int triggers,AppRules rules,boolean protectWriting) {
             super("PenZoomTip");
             this.listener=listener;
             this.triggers=triggers;
             this.rules=rules;
+            this.protectWriting=protectWriting;
         }
 
         void cancel() {
@@ -175,7 +177,7 @@ public final class PenWatcher extends IPenWatcher.Stub {
 
         private void watch(FileDescriptor fd, PenFilter filter, TipTracker tracker) throws RemoteException, ErrnoException, IOException {
             if(!tracker.valid()){error("The pen did not report its coordinate range.");return;}
-            PenFrames frames=new PenFrames(filter,tracker,triggers,rules,new ForegroundApp());
+            PenFrames frames=new PenFrames(filter,tracker,triggers,rules,new ForegroundApp(),protectWriting);
             detector=frames;
             StructPollfd input = new StructPollfd();
             input.fd = fd;

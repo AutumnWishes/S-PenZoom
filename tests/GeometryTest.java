@@ -20,7 +20,10 @@ public class GeometryTest {
             float padY=Math.min(40*density,(bottom-top)*.10f);
             check(p.cx-x>=padX-.01f && p.cx+x<=width-padX+.01f);
             check(p.cy-y>=top+padY-.01f && p.cy+y<=bottom-padY+.01f);
-            check(p.radius<=p.min*1.5f+.01f);
+            // Devices in these fixtures use 100 dp tap slop. The old widest
+            // opening stays unchanged even as the fingers get closer together.
+            check(p.radius<=105*density*1.5f+.01f);
+            check(p.max<=2*p.min+.01f);
             check(p.min<=p.radius && p.radius<=p.max);
             switch(phase){
                 case BEGIN:
@@ -67,8 +70,37 @@ public class GeometryTest {
         p.finish(r,false);
         check(r.starts==r.ends && r.starts>1);
     }
+    static void steadyDrag(boolean horizontal,boolean grow){
+        // A 320 dp landscape horizontal or portrait vertical sweep previously
+        // required five pairs. Both should now take four at the same speed.
+        int w=horizontal?3120:1440,h=horizontal?1440:3120;
+        float d=3.5f,x=w/2f,y=h/2f;
+        Pinch p=Pinch.create(x,y,0,110,w,h-80,d,100,!grow,595,350);
+        Recorder r=new Recorder(w,110,h-80,d);
+        for(int step=1;step<=64;step++){
+            int offset=10*Math.min(step,64-step);
+            check(p.move(horizontal?x+offset*d:x,horizontal?y:y-offset*d));
+            check(p.flush(r) && p.vertical!=horizontal);
+            check(Math.abs(r.log-(grow?1:-1)*Math.log(2)*offset/120)<1e-5);
+            if(step==1)check(r.base==(grow?105:157.5f)*d);
+            if(step==32){
+                check(r.starts==4 && r.ends==3 && r.open);
+                check(r.base==(grow?88:157.5f)*d);
+                check(p.min==88*d && p.max==157.5f*d);
+            }
+        }
+        p.finish(r,false);
+        check(!r.open && r.starts==r.ends && Math.abs(r.log)<1e-5);
+    }
     public static void main(String[] args){
         check(Pinch.create(Float.NaN,10,0,0,400,800,1,100,false,170,100)==null);
+        for(boolean grow:new boolean[]{true,false}){
+            steadyDrag(true,grow);
+            steadyDrag(false,grow);
+        }
+        // A compact window retains its original lower bound and opening.
+        Pinch compact=Pinch.create(125,400,0,0,250,800,1,100,false,170,100);
+        check(compact.move(150,400) && !compact.vertical && compact.min==87 && compact.max==100);
         for(int[] size:new int[][]{{1440,3120},{3120,1440},{1080,2340},{720,1560},{900,920}}){
             int w=size[0],h=size[1];
             for(float d:new float[]{1.5f,2f,2.75f,3.5f}){

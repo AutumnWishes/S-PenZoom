@@ -3,11 +3,17 @@ package dev.penzoom;
 /** Current position and first-tap recognition on the verified pen device only. */
 final class TipTracker {
     private static final long MAX_TAP_MS = 210;
+    private static final long WRITING_PAUSE_MS = 1200;
     private final int minX, maxX, minY, maxY;
     private final double spanX, spanY, slopSquared;
     private int rawX, rawY, startX, startY;
     private boolean haveX, haveY, down, candidate;
     private long started, last;
+    // Only a short-lived endpoint is needed to keep dots and crossbars with
+    // the writing app. No paths, pressure data or text leave this detector.
+    private boolean writing;
+    private int endX,endY;
+    private long quietUntil;
 
     TipTracker(int minX, int maxX, int minY, int maxY) {
         this.minX = minX;
@@ -34,13 +40,23 @@ final class TipTracker {
     }
 
     private void forgetTap() {
-        candidate = false;
+        candidate = writing = false;
         startX = startY = 0;
         started = last = 0;
     }
 
+    void clearWriting() {
+        quietUntil=0;
+        endX=endY=0;
+    }
+
+    void expireWriting(long nowMs) {
+        if(quietUntil!=0 && nowMs>=quietUntil)clearWriting();
+    }
+
     void reset() {
         forgetTap();
+        clearWriting();
         down = haveX = haveY = false;
         rawX = rawY = 0;
     }
@@ -60,6 +76,10 @@ final class TipTracker {
 
     /** Call once per complete SYN_REPORT, including hover and proximity loss. */
     boolean frame(long nowMs, boolean inRange, boolean touching, boolean blocked) {
+        return frame(nowMs,inRange,touching,blocked,false);
+    }
+
+    boolean frame(long nowMs, boolean inRange, boolean touching, boolean blocked, boolean protectWriting) {
         if (!inRange) {
             reset();
             down = touching; // An eraser change mid-stroke is not a new tap.
@@ -67,12 +87,18 @@ final class TipTracker {
         }
         boolean began = touching && !down;
         down = touching;
+        expireWriting(nowMs);
         if (!positioned() || blocked || nowMs < 0) {
             forgetTap();
             return false;
         }
         if (began) {
             candidate = true;
+            // Decide at down so a stroke that crosses the timeout cannot
+            // become a first tap at lift. A distant tap is immediately usable.
+            writing = protectWriting && nowMs<quietUntil &&
+                    Math.hypot((double)rawX-endX,(double)rawY-endY)<=Math.min(spanX,spanY)*.20;
+            if(protectWriting)clearWriting();
             startX = rawX;
             startY = rawY;
             started = last = nowMs;
@@ -81,14 +107,29 @@ final class TipTracker {
         if (!candidate) return false;
         double dx = (double) rawX - startX;
         double dy = (double) rawY - startY;
-        if (nowMs < last || nowMs - started > MAX_TAP_MS || dx*dx + dy*dy > slopSquared) {
+        // Even a small loop can finish right at its starting point. Remember
+        // motion beyond half the tap tolerance while the pen is touching.
+        double distanceSquared = dx*dx + dy*dy;
+        if(protectWriting && distanceSquared>slopSquared*.25)writing=true;
+        if (nowMs < last || (!protectWriting &&
+                (nowMs - started > MAX_TAP_MS || distanceSquared > slopSquared))) {
             forgetTap();
             return false;
         }
         last = nowMs;
         if (touching) return false;
+        long duration=nowMs-started;
+        boolean tapped = !writing && duration<=MAX_TAP_MS;
+        // Let a long, quick scroll finish near the next intentional zoom.
+        // Use displacement at lift so a loop still counts as handwriting.
+        double swipe = Math.min(spanX,spanY)/3;
+        if(writing && !(duration<=350 && distanceSquared>=swipe*swipe)){
+            endX=rawX;
+            endY=rawY;
+            quietUntil=nowMs+WRITING_PAUSE_MS;
+        }
         forgetTap();
-        return true;
+        return tapped;
     }
 
     // Physical to logical display coordinates, matching Android RotationUtils.rotatePointF.

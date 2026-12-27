@@ -104,6 +104,41 @@ public final class TipTrackerTest {
         }
     }
 
+    private static void writing(){
+        // A small amount of natural jitter is still a tap with the guard on.
+        TipTracker t=galaxy();
+        position(t,2000,6000);
+        check(!t.frame(10,true,true,false,true));
+        position(t,2030,6030);
+        check(t.frame(70,true,false,false,true));
+        // A slow mark can start after the ordinary tap timeout and return to
+        // its origin before lift. Hover alone must not extend the quiet period.
+        check(!t.frame(100,true,true,false,true));
+        check(!t.frame(400,true,true,false,true));
+        position(t,2130,6030);
+        check(!t.frame(420,true,true,false,true));
+        position(t,2030,6030);
+        check(!t.frame(450,true,false,false,true));
+        check(!t.frame(1500,true,false,false,true));
+        check(!t.frame(1649,true,true,false,true));
+        check(!t.frame(1690,true,false,false,true)); // down before expiry, up after
+        check(!t.frame(2800,true,false,false,true));
+        check(!t.frame(2890,true,true,false,true));
+        check(t.frame(2920,true,false,false,true));
+        // A long press without movement is not handwriting.
+        check(!t.frame(3000,true,true,false,true));
+        check(!t.frame(3350,true,false,false,true));
+        check(!t.frame(3410,true,true,false,true));
+        check(t.frame(3500,true,false,false,true));
+        // A long flick followed by a tap near its endpoint is a common
+        // scroll-then-zoom action. It must not arm writing protection.
+        check(!t.frame(3700,true,true,false,true));
+        position(t,2030,9950);
+        check(!t.frame(3900,true,false,false,true));
+        check(!t.frame(3950,true,true,false,true));
+        check(t.frame(4000,true,false,false,true));
+    }
+
     private static void losses() {
         TipTracker t = galaxy();
         t.axis(0, 2000);
@@ -136,6 +171,7 @@ public final class TipTrackerTest {
     public static void main(String[] args) {
         coordinates();
         taps();
+        writing();
         losses();
         System.out.println("TipTracker passed " + checks + " checks.");
     }

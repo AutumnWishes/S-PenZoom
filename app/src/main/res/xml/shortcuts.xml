@@ -1,5 +1,5 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="pen_options" android:icon="@drawable/pen" android:shortcutShortLabel="@string/shortcut">
+    <shortcut android:shortcutId="pen_options" android:icon="@mipmap/pen" android:shortcutShortLabel="@string/shortcut">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.penzoom" android:targetClass="dev.penzoom.Setup"/>
     </shortcut>
 </shortcuts>

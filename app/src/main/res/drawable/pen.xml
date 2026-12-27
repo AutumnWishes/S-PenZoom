@@ -1,7 +1,17 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="72dp" android:height="72dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#2C1C52" android:pathData="M54,1 A53,53 0,1 1,53.99,1 Z"/>
-    <path android:fillColor="#473478" android:pathData="M47,22 A25,25 0,1 1,46.99,22 Z"/>
-    <path android:strokeColor="#E8DAFF" android:strokeWidth="6" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M47,23 A24,24 0,1 0,70,53 M63.5,64.5 L81,82"/>
-    <path android:strokeColor="#E8DAFF" android:strokeWidth="4.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M35,47 L54,47 M44.5,37.5 L44.5,56.5"/>
-    <path android:fillColor="#FFB8D4" android:pathData="M57,37 L60,27 L78,9 Q81,6 85,10 L87,12 Q90,15 87,18 L69,36 L59,39 Q56,40 57,37 Z"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Leave room for the launcher's mask and motion. The pen cap and
+         magnifier handle both fit inside the central 66 dp circle. -->
+    <group android:scaleX="0.62" android:scaleY="0.62"
+        android:translateX="20.5" android:translateY="24.5">
+        <path android:strokeColor="#F3EBFF" android:strokeWidth="7"
+            android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M47,22 A25,25 0,1 0,72,47 M65,65 L82,82"/>
+        <path android:strokeColor="#F3EBFF" android:strokeWidth="5.5"
+            android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M35,48 H55 M45,38 V58"/>
+        <path android:fillColor="#FFB8D4"
+            android:pathData="M58,37 L61,27 L79,9 Q82,6 86,10 L88,12 Q91,15 88,18 L70,36 L60,39 Q57,40 58,37 Z"/>
+    </group>
 </vector>

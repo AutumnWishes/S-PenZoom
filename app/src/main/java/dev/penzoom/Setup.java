@@ -115,6 +115,11 @@ public final class Setup extends Activity {
                 "Hold the button through both screen taps. Drag on the second tap.");
         gestureSwitch(card,Gestures.TIP,
                 "Leave the button released. Tap twice with the pen and drag on the second tap.");
+        toggle(card,"Pause double-tap while writing",opt.protectWriting(),(sw,on)->{
+            opt.protectWriting(on);gestureChanged();
+        });
+        text(card,"When Pen Zoom detects writing, nearby taps go to your app until you pause for 1.2 seconds. You can still hold the button and double-tap if that gesture is allowed.",14,SUB,0,false);
+        text(card,"To always require the button in a notes app, block that app under Double-tap screen only.",14,SUB,8,false);
         instruction=text(card,"",15,TEXT,18,true);
         text(card,"Your first drag locks the axis until you lift the tip. Hold still to pause.",14,SUB,6,false);
         test=action(card,"Test live zoom",true,v->startActivity(new Intent(this,Practice.class)));
@@ -147,6 +152,10 @@ public final class Setup extends Activity {
         toggle(panel,"Show pinch circles",opt.showPinchGuide(),(sw,on)->opt.showPinchGuide(on));
         text(panel,"The purple circles show the two simulated fingers. They follow your first drag axis, moving apart to zoom in and together to zoom out.",14,SUB,6,false);
         text(panel,"On long drags, the circles reset when Pen Zoom starts another pinch.",14,SUB,10,false);
+        toggle(panel,"Longer pause between pinches",opt.longerGap(),(sw,on)->{
+            opt.longerGap(on);gestureChanged();
+        });
+        text(panel,"If a game gets stuck or zooms the wrong way on long drags, try increasing the pause from 18 to 35 ms.",14,SUB,6,false);
         AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();
         action(panel,"Done",true,v->dialog.dismiss());
         dialog.getWindow().setBackgroundDrawable(shape(CARD,dp(22)));
@@ -167,7 +176,7 @@ public final class Setup extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);safeArea(scroll);
         LinearLayout main=stack();main.setPadding(dp(20),dp(20),dp(20),dp(44));scroll.addView(main);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.pen);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.mipmap.pen);
         header.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
         LinearLayout titles=stack();titles.setPadding(dp(13),0,0,0);
         text(titles,"Pen Zoom",29,TEXT,0,true);
@@ -196,9 +205,9 @@ public final class Setup extends Activity {
         text(notes,"If Air command or Samsung Notes opens when you hold the button, use Double-tap screen only. You can keep your Samsung shortcuts enabled.",14,SUB,7,false);
         text(notes,"Privacy and access",19,TEXT,18,true);
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
-        text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
+        text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to detect writing and follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.5",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.6",13,SUB,20,false);
         setContentView(scroll);refresh();
         if(state!=null && state.getBoolean("developerOpen"))developerSettings();
     }

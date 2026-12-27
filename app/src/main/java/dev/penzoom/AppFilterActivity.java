@@ -66,7 +66,7 @@ public final class AppFilterActivity extends Activity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         flag=getIntent().getIntExtra(GESTURE,0);
-        if(flag!=Gestures.HELD&&flag!=Gestures.TIP&&flag!=Gestures.CLICKS){finish();return;}
+        if(flag!=Gestures.HELD&&flag!=Gestures.TIP){finish();return;}
         opt=new Options(this);blocked=opt.blocked(flag);iconPx=dp(36);
         String gesture=gestureName(flag);
         setTitle(gesture+" app filter");

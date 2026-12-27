@@ -75,7 +75,6 @@ public final class Setup extends Activity {
         switch(flag){
             case Gestures.HELD:return "S Pen button + double-tap";
             case Gestures.TIP:return "Double-tap screen only";
-            case Gestures.CLICKS:return "Double-click S Pen button";
             default:throw new IllegalArgumentException("Unknown gesture");
         }
     }
@@ -114,8 +113,6 @@ public final class Setup extends Activity {
                 "Hold the button through both screen taps. Drag on the second tap.");
         gestureSwitch(card,Gestures.TIP,
                 "Leave the button released. Tap twice with the pen and drag on the second tap.");
-        gestureSwitch(card,Gestures.CLICKS,
-                "Hover near the screen. Click and release twice, then touch and drag within 1.5 seconds.");
         instruction=text(card,"",15,TEXT,18,true);
         text(card,"Your first drag locks the axis until you lift the tip. Hold still to pause.",14,SUB,6,false);
         test=action(card,"Test live zoom",true,v->startActivity(new Intent(this,Practice.class)));
@@ -176,12 +173,12 @@ public final class Setup extends Activity {
         toggle(tune,"Reverse direction",opt.reverse(),(v,on)->{opt.reverse(on);refresh();});
         LinearLayout notes=group(main);
         text(notes,"Samsung shortcuts",19,TEXT,0,true);
-        text(notes,"If Samsung Notes opens, turn off Quick notes in Settings → Advanced features → S Pen. If the menu opens, check Air command → Open Air command with Pen button.",14,SUB,7,false);
+        text(notes,"If Air command or Samsung Notes opens when you hold the button, use Double-tap screen only. You can keep your Samsung shortcuts enabled.",14,SUB,7,false);
         text(notes,"Privacy and access",19,TEXT,18,true);
-        text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch. After two button clicks, this area follows the hovering pen for up to 1.5 seconds.",14,SUB,7,false);
+        text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
         text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.0",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.1",13,SUB,20,false);
         setContentView(scroll);refresh();
     }
     private void gestureChanged(){

@@ -8,11 +8,9 @@ import java.util.regex.Pattern;
 final class PenFilter {
     static final int READY=1, ERROR=6, HOVER=10, OUT=11, TOUCHING=12, LIFT=13, LOST=14;
     static final int PRESSED=15, RELEASED=16, EXPIRED=17;
-    // The pen worker sends points separately from status codes. ARM_MOVE
-    // follows the hovering tip and must never change the zoom.
-    static final int TAP=1, SECOND=2, DRAG=3, HELD_TAP=4, ARM=5, ARM_MOVE=6, ARM_CONTACT=7;
-    static final int TAP_WINDOW_MS=330, ARM_WINDOW_MS=1500;
-    static final int CLICK_MAX_MS=250, CLICK_GAP_MS=330;
+    // Only taps and an active drag send coordinates.
+    static final int TAP=1, SECOND=2, DRAG=3, HELD_TAP=4;
+    static final int TAP_WINDOW_MS=330;
     /** Only reads capability descriptions from getevent -p or -lp, never a global event stream. */
     static final class Discovery {
         private static final Pattern DEVICE = Pattern.compile(

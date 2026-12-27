@@ -10,7 +10,17 @@ import java.util.Set;
 /** Local settings. Only explicitly blocked app IDs are saved. */
 final class Options {
     private final SharedPreferences p;
-    Options(Context c) { p=c.getSharedPreferences("penzoom",Context.MODE_PRIVATE); }
+    Options(Context c) {
+        p=c.getSharedPreferences("penzoom",Context.MODE_PRIVATE);
+        // Retire bit 4 and its list. Never turn on another gesture on upgrade,
+        // including when this was the only selection in an earlier release.
+        int old=p.getInt("gestures",0);
+        if((old & 4)!=0 || p.contains("blocked.clicks")){
+            var edit=p.edit().remove("blocked.clicks");
+            if((old & 4)!=0)edit.putInt("gestures",old & ~4);
+            edit.apply();
+        }
+    }
     // Keep the on/off setting and use the last 0.5 selection as the initial
     // mask. A saved mask of zero explicitly means no triggers.
     boolean enabled() { return p.getBoolean("doubleTip",true); }
@@ -29,7 +39,6 @@ final class Options {
         return switch(flag){
             case Gestures.HELD -> "blocked.held";
             case Gestures.TIP -> "blocked.tip";
-            case Gestures.CLICKS -> "blocked.clicks";
             default -> throw new IllegalArgumentException("Select one gesture.");
         };
     }
@@ -46,7 +55,7 @@ final class Options {
     void allowAll(int flag) {p.edit().remove(key(flag)).apply();}
     String[] blockedArray(int flag){return blocked(flag).toArray(new String[0]);}
     AppRules rules(){
-        return new AppRules(blockedArray(Gestures.HELD),blockedArray(Gestures.TIP),blockedArray(Gestures.CLICKS));
+        return new AppRules(blockedArray(Gestures.HELD),blockedArray(Gestures.TIP));
     }
     int triggers(String name) {return rules().allowed(triggers(),name);}
     boolean reverse() { return p.getBoolean("reverse",false); }

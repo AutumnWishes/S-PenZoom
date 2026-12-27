@@ -27,6 +27,7 @@ stub('android/content/SharedPreferences','''
 import java.util.*;
 public class SharedPreferences {
  final Map<String,Object> v=new HashMap<>();
+ public boolean contains(String key){return v.containsKey(key);}
  public boolean getBoolean(String key,boolean def){return (Boolean)v.getOrDefault(key,def);}
  public int getInt(String key,int def){return (Integer)v.getOrDefault(key,def);}
  @SuppressWarnings("unchecked")
@@ -89,13 +90,6 @@ public class WindowManager{
  public void addView(Object v,LayoutParams lp){
   if(lp.width>0){if(pad!=null)throw new AssertionError("two input windows");pad=(View)v;landing=lp;return;}
   throw new AssertionError("unexpected display overlay");
- }
- public static int updates;
- public void updateViewLayout(Object v,LayoutParams lp){
-  if(v!=pad || lp.width<=0 || lp.height<=0 || lp.width>=250 || lp.height>=250)
-   throw new AssertionError("invalid hover window");
-  updates++;
-  landing=lp;
  }
  public void removeViewImmediate(Object v){
   if(v==pad){pad=null;landing=null;return;}
@@ -219,9 +213,9 @@ stub('dev/penzoom/IPenWatcher','''class IPenWatcher{
  static int mask;
  static IPenListener listener;
  static class Stub{static IPenWatcher asInterface(android.os.IBinder b){return new IPenWatcher();}}
- static String[] held,tip,clicks;
- void start(IPenListener l,int flags,String[] h,String[] t,String[] c){
-  mask=flags;listener=l;held=h;tip=t;clicks=c;l.state(7,"Connected");
+ static String[] held,tip;
+ void start(IPenListener l,int flags,String[] h,String[] t){
+  mask=flags;listener=l;held=h;tip=t;l.state(7,"Connected");
  }
  void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius){}
 }''')

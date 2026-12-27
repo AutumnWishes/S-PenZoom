@@ -17,7 +17,7 @@ public final class ServiceTest {
     static long time(){return Handler.now;}
     static void advance(long ms){Handler.advance(ms);}
     static void check(boolean ok){
-        if(!ok)throw new AssertionError("Service check "+(checks+1)+" phases="+phases+" last="+service.last);
+        if(!ok)throw new AssertionError("Service check "+(checks+1)+" phases="+phases+" last="+(service==null?"setup":service.last));
         ++checks;
     }
     static void deliver(int code){
@@ -183,58 +183,74 @@ public final class ServiceTest {
         Options migrated=new Options(c);
         check(migrated.triggers()==0 && migrated.selections()==Gestures.TIP);
         migrated.enabled(true);check(migrated.triggers()==Gestures.TIP);
-        migrated.select(Gestures.HELD,true);migrated.select(Gestures.CLICKS,true);
+        migrated.select(Gestures.HELD,true);
         migrated.enabled(false);
         check(new Options(c).triggers()==0 && migrated.selections()==Gestures.ALL);
         migrated.enabled(true);check(migrated.triggers()==Gestures.ALL);
-        migrated.select(Gestures.TIP,false);migrated.select(Gestures.CLICKS,false);
+        migrated.select(Gestures.TIP,false);
         migrated.select(Gestures.HELD,false);
         check(new Options(c).triggers()==0 && migrated.reverse() && migrated.sense()==145);
     }
-    static void clickModes(){
+    static void legacySettings(){
+        // In 0.7.0 bit 4 was the button-only shortcut. Discard it without
+        // selecting a replacement or applying its exclusions to other modes.
+        check(Gestures.ALL==3);
+        for(int previous=0;previous<8;previous++){
+            android.content.Context c=new android.content.Context();
+            android.content.SharedPreferences prefs=c.getSharedPreferences("penzoom",0);
+            prefs.edit().putInt("gestures",previous)
+                .putStringSet("blocked.held",java.util.Set.of(PHOTO))
+                .putStringSet("blocked.tip",java.util.Set.of(OTHER))
+                .putStringSet("blocked.clicks",java.util.Set.of("example.old"))
+                .putInt("sense",130).putBoolean("reverse",true).apply();
+            Options upgraded=new Options(c);
+            int remaining=previous&3;
+            check(prefs.getInt("gestures",-1)==remaining && !prefs.contains("blocked.clicks"));
+            check(upgraded.selections()==remaining && upgraded.triggers()==remaining);
+            check(upgraded.triggers(PHOTO)==(remaining&Gestures.TIP));
+            check(upgraded.triggers(OTHER)==(remaining&Gestures.HELD));
+            check(upgraded.triggers("example.old")==remaining);
+            check(upgraded.blocked(Gestures.TIP).equals(java.util.Set.of(OTHER)));
+            check(upgraded.blocked(Gestures.HELD).equals(java.util.Set.of(PHOTO)));
+            check(upgraded.sense()==130 && upgraded.reverse());
+            upgraded.enabled(false);check(new Options(c).triggers()==0);
+            upgraded.enabled(true);check(new Options(c).triggers()==remaining);
+        }
+        // 0.6.0 stored a selection before app filters existed.
+        android.content.Context c=new android.content.Context();
+        c.getSharedPreferences("penzoom",0).edit().putInt("gestures",4).apply();
+        Options onlyRemoved=new Options(c);
+        check(onlyRemoved.enabled() && onlyRemoved.triggers()==0);
+        check(new Options(c).triggers()==0);
+    }
+    static void buttonAlone(){
         for(int mask=0;mask<=Gestures.ALL;mask++){
             boot(mask);check(service.watching==(mask!=0));
-            doubleClick();
-            if((mask&Gestures.CLICKS)==0){off();check(phases.isEmpty());continue;}
-            check(WindowManager.pad!=null && !service.strokeActive() && phases.isEmpty());
-            View receiver=WindowManager.pad;
-            int originalX=WindowManager.landing.x,updates=WindowManager.updates;
-            moveTo(3667,7942);check(WindowManager.updates==updates);
-            moveTo(5200,8500);
-            check(receiver==WindowManager.pad && WindowManager.landing.x>originalX && phases.isEmpty());
-            check(WindowManager.updates==updates+1);
-            advance(100);
-            frame(1,TIP,1);advance(53);check(phases.isEmpty());silent();
-            moveTo(5900,8500);check(zoom()>1);
-            int saved=phases.size();moveTo(5900,6700);check(saved==phases.size());
-            moveTo(5200,6700);check(Math.abs(zoom()-1)<.0001);
-            frame(1,TIP,0);off();saved=phases.size();
-            frame(1,TIP,1);moveTo(5800,7100);frame(1,TIP,0);
-            check(phases.size()==saved);off();
+            doubleClick();off();
+            moveTo(5200,8500);off();
+            frame(1,TIP,1);advance(65);move(6000);advance(50);off();
+            frame(1,TIP,0);off();check(phases.isEmpty());
+            // Two clicks cannot consume the first tap of a valid double tap.
+            boot(mask);doubleClick();advance(35);off();tap();
+            check((WindowManager.pad!=null)==((mask&Gestures.TIP)!=0));
+            frame(1,TIP,1);advance(55);move(6200);
+            if((mask&Gestures.TIP)!=0){silent();check(zoom()>1);}
+            else {off();check(phases.isEmpty());}
+            frame(1,TIP,0);off();
         }
-        boot(Gestures.ALL);doubleClick();advance(1300);moveTo(4300,8300);
-        advance(200);off();check(phases.isEmpty());
-        boot(Gestures.CLICKS);doubleClick();frame(1,PEN,0);off();
-        boot(Gestures.CLICKS);doubleClick();frame(1,BUTTON,1);off();
-        boot(Gestures.CLICKS);doubleClick();advance(50);frame(1,TIP,1);move(6500);
-        frame(1,TIP,0);advance(50);off();check(phases.isEmpty());
-        boot(Gestures.ALL);doubleClick();opt.select(Gestures.ALL,false);service.reconnect();
+        boot(Gestures.ALL);tap();check(WindowManager.pad!=null);
+        opt.select(Gestures.ALL,false);service.reconnect();
         off();check(!service.watching && !service.online());
         frame(1,TIP,1);move(5800);advance(100);off();check(phases.isEmpty());
-        boot(Gestures.ALL);doubleClick();frame(1,TIP,1);advance(50);move(6000);
-        check(zoom()>1);frame(1,TIP,0);off();
-        boot(Gestures.ALL);begin();move(6100);check(zoom()>1);frame(1,TIP,0);off();
-        boot(Gestures.ALL);tap();advance(100);frame(1,TIP,1);advance(60);move(6100);
-        check(zoom()>1);frame(1,TIP,0);off();
-        boot(Gestures.ALL);doubleClick();android.content.Context.screen.onReceive(service,null);off();
-        boot(Gestures.CLICKS);doubleClick();advance(75);
-        frame(1,TIP,1,3,0,6200);move(5000);advance(90);off();check(phases.isEmpty());
-        boot(Gestures.CLICKS);doubleClick();advance(50);frame(1,TIP,1);advance(52);move(6500);
-        check(count(BEGIN)>0);opt.select(Gestures.CLICKS,false);service.reconnect();
-        off();check(!service.watching && count(CANCEL)==1);
+        boot(Gestures.ALL);tap();android.content.Context.screen.onReceive(service,null);off();
+        for(boolean held:new boolean[]{false,true}){
+            boot(held);begin();move(6500);check(count(BEGIN)>0);
+            opt.select(Gestures.ALL,false);service.reconnect();off();
+            check(!service.watching && count(CANCEL)==1);
+        }
     }
     private static final String PHOTO="example.photo", OTHER="example.photo.editor";
-    private static final int[] SHORTCUTS={Gestures.HELD,Gestures.TIP,Gestures.CLICKS};
+    private static final int[] SHORTCUTS={Gestures.HELD,Gestures.TIP};
     private static String foreground;
     private static void setAllowed(String pkg,int mask){
         for(int flag:SHORTCUTS)opt.allow(flag,pkg,(mask&flag)!=0);
@@ -252,9 +268,9 @@ public final class ServiceTest {
         for(int flag:SHORTCUTS)check(opt.blocked(flag).isEmpty());
         check(opt.triggers(PHOTO)==Gestures.ALL && opt.triggers(null)==Gestures.ALL);
         setAllowed(PHOTO,Gestures.HELD);
-        setAllowed(OTHER,Gestures.CLICKS);
+        setAllowed(OTHER,0);
         Options restored=new Options(service);
-        check(restored.triggers(PHOTO)==Gestures.HELD && restored.triggers(OTHER)==Gestures.CLICKS);
+        check(restored.triggers(PHOTO)==Gestures.HELD && restored.triggers(OTHER)==0);
         check(restored.triggers("example.new")==Gestures.ALL && restored.triggers(null)==0);
         check(restored.blocked(Gestures.TIP).size()==2);
         AppRules saved=opt.rules();
@@ -264,19 +280,19 @@ public final class ServiceTest {
         opt.allow(Gestures.TIP,PHOTO,true);
         check(restored.blocked(Gestures.TIP).equals(java.util.Set.of(OTHER)));
         check(saved.allowed(Gestures.ALL,PHOTO)==Gestures.HELD);
-        opt.allowAll(Gestures.CLICKS);
-        check(restored.triggers(PHOTO)==Gestures.ALL && restored.triggers(OTHER)==Gestures.CLICKS);
-        check(restored.triggers(null)==Gestures.CLICKS);
+        opt.allowAll(Gestures.HELD);
+        check(restored.triggers(PHOTO)==Gestures.ALL && restored.triggers(OTHER)==Gestures.HELD);
+        check(restored.triggers(null)==Gestures.HELD);
         opt.enabled(false);
         check(restored.triggers(PHOTO)==0 && restored.triggers(OTHER)==0);
-        opt.enabled(true);opt.select(Gestures.CLICKS,false);
-        check(restored.triggers(OTHER)==0 && restored.triggers(PHOTO)==(Gestures.HELD|Gestures.TIP));
-        opt.select(Gestures.CLICKS,true);
-        check(new Options(service).triggers(OTHER)==Gestures.CLICKS);
+        opt.enabled(true);opt.select(Gestures.HELD,false);
+        check(restored.triggers(OTHER)==0 && restored.triggers(PHOTO)==Gestures.TIP);
+        opt.select(Gestures.HELD,true);
+        check(new Options(service).triggers(OTHER)==Gestures.HELD);
         for(int flag:SHORTCUTS)opt.allowAll(flag);
         check(restored.triggers(OTHER)==Gestures.ALL && restored.triggers(null)==Gestures.ALL);
         // With no active exceptions, the default path needs no foreground lookup.
-        boot(Gestures.TIP);opt.allow(Gestures.CLICKS,PHOTO,false);
+        boot(Gestures.TIP);opt.allow(Gestures.HELD,PHOTO,false);
         frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers,
                 opt.rules(),()->{throw new AssertionError("unnecessary app lookup");});
         frame(1,PEN,1,3,0,3665,3,1,7940);
@@ -293,7 +309,7 @@ public final class ServiceTest {
                     applyFilters(PHOTO);
                     boolean expect=(global&allowed&flag)!=0;
                     if(flag==Gestures.HELD)hold();
-                    if(flag==Gestures.CLICKS)doubleClick();else tap();
+                    tap();
                     advance(45);
                     check((WindowManager.pad!=null)==expect);
                     frame(1,TIP,1);advance(55);move(6200);
@@ -303,16 +319,15 @@ public final class ServiceTest {
                 }
             }
         }
-        // A disabled click shortcut cannot take the next touch away from
-        // an enabled screen double-tap, even within the 1.5 s click window.
+        // Side clicks must also be ignored when app filters are active.
         boot(Gestures.ALL);setAllowed(PHOTO,Gestures.TIP);applyFilters(PHOTO);
         doubleClick();advance(50);off();tap();advance(50);
         check(WindowManager.pad!=null && !service.strokeActive());
         frame(1,TIP,1);advance(55);move(6200);silent();check(zoom()>1);
         frame(1,TIP,0);off();
         // Missing foreground information must not bypass a block list.
-        boot(Gestures.ALL);setAllowed(PHOTO,Gestures.CLICKS);applyFilters(null);
-        tap();off();doubleClick();check(WindowManager.pad!=null);
+        boot(Gestures.ALL);setAllowed(PHOTO,Gestures.HELD);applyFilters(null);
+        tap();off();hold();tap();check(WindowManager.pad!=null);
         frame(1,TIP,1);advance(55);move(6200);silent();check(zoom()>1);
         frame(1,TIP,0);off();
     }
@@ -323,16 +338,15 @@ public final class ServiceTest {
         tap();advance(60);check(WindowManager.pad!=null);
         foreground=PHOTO;frame(1,TIP,1);move(6200);advance(80);
         off();check(phases.isEmpty());frame(1,TIP,0);
-        // Neither a pending click pair nor its armed contact crosses apps.
+        // The button-held screen gesture cannot cross packages either.
         boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(OTHER);
-        click();foreground=PHOTO;advance(55);click();off();
-        foreground=OTHER;advance(400);doubleClick();check(WindowManager.pad!=null);
+        hold();tap();check(WindowManager.pad!=null);
         foreground=PHOTO;advance(45);frame(1,TIP,1);advance(55);move(6200);
         off();check(phases.isEmpty());frame(1,TIP,0);
-        // No movement is needed to remove a stale hover target. A shortcut
-        // must not be handed from one allowed package to another, either.
+        // A pending second tap cannot cross two allowed apps, even when
+        // the pen remains still.
         boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(OTHER);
-        doubleClick();check(WindowManager.pad!=null);foreground="example.new";
+        tap();check(WindowManager.pad!=null);foreground="example.new";
         advance(frames.pollTimeout());
         int state=frames.heartbeat(time());if(state!=0)events.event(state,"");
         off();check(phases.isEmpty());
@@ -354,12 +368,12 @@ public final class ServiceTest {
         begin();move(6200);check(zoom()>1);
         long moves=count(MOVE);foreground=PHOTO;advance(250);move(5500);
         off();check(count(CANCEL)==1 && count(MOVE)==moves);
-        boot(Gestures.ALL);applyFilters(OTHER);doubleClick();check(WindowManager.pad!=null);
-        opt.allow(Gestures.CLICKS,OTHER,false);service.filtersChanged();
-        off();advance(1600);off();check(phases.isEmpty());
+        boot(Gestures.ALL);applyFilters(OTHER);tap();check(WindowManager.pad!=null);
+        opt.allow(Gestures.TIP,OTHER,false);service.filtersChanged();
+        off();advance(400);off();check(phases.isEmpty());
     }
     public static void main(String[] args){
-        settings();clickModes();appSettings();appCombinations();appChanges();
+        settings();legacySettings();buttonAlone();appSettings();appCombinations();appChanges();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();

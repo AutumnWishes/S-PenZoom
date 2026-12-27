@@ -29,12 +29,12 @@ public final class PenWatcher extends IPenWatcher.Stub {
     public PenWatcher() {}
 
     @Override public synchronized void start(IPenListener listener,int triggers,
-            String[] held,String[] tip,String[] clicks) {
+            String[] held,String[] tip) {
         if (closed || listener == null || owner!=-1 || triggers==0 || (triggers & ~Gestures.ALL)!=0) return;
         owner=android.os.Binder.getCallingUid();
         try {
             listener.asBinder().linkToDeath(this::destroy,0);
-            current = new Session(listener,triggers,new AppRules(held,tip,clicks));
+            current = new Session(listener,triggers,new AppRules(held,tip));
             output = new LiveOutput(listener,current::canBegin);
             listener.state(7, "Live pinch ready.");
             current.start();

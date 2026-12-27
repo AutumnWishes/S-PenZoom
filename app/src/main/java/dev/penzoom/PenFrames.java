@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /** One verified pen node, one candidate or active stroke at a time. Only
- * qualified taps, armed hover, and active strokes send coordinates. */
+ * qualified screen taps and active strokes send coordinates. */
 final class PenFrames {
     private final PenFilter filter;
     private final TipTracker tracker;
@@ -29,11 +29,10 @@ final class PenFrames {
     private long checkedAt;
     private boolean firstMove;
     private static final int RECHECK_MS=80;
-    private boolean touching,ranged,held,waiting,active,blocked,armSent;
+    private boolean touching,ranged,held,waiting,active,blocked;
     private boolean rangeBroken;
     private int buttonEdges,tipEdges;
     private long firstUp,lastHeartbeat,lastReport=-1;
-    private long pressedAt=-1,firstClickAt=-1,armedAt=-1;
     private float firstX,firstY;
     int kind;
     float x,y;
@@ -57,26 +56,21 @@ final class PenFrames {
         filtering=rules.needed(enabled);
         ranged=filter.inRange();
         touching=blocked=filter.touching();
-        // A pre-existing button hold can qualify a tap, never a click.
         held=ranged && filter.button();
     }
     boolean touching(){return active;}
     // No task lookups while idle or when every enabled gesture allows every app.
     // All app checks run off the UI thread, before a gesture can reserve a touch.
     int pollTimeout(){
-        return filtering && (active || armedAt>=0 || waiting)?RECHECK_MS:active?180:750;
+        return filtering && (active || waiting)?RECHECK_MS:active?180:750;
     }
     private boolean appChanged(long now,boolean edge,boolean wasDown){
         if(!filtering)return false;
-        boolean pending=active || (waiting && now-firstUp<PenFilter.TAP_WINDOW_MS) ||
-                (armedAt>=0 && now-armedAt<PenFilter.ARM_WINDOW_MS);
+        boolean pending=active || (waiting && now-firstUp<PenFilter.TAP_WINDOW_MS);
         if(!edge && (!pending || (!firstMove && now-checkedAt<RECHECK_MS)))return false;
         firstMove=false;
-        // Check both sides of a tap, both button clicks and the first drag.
-        // A lift from a simple tap still belongs to the app of its down event.
-        boolean linked=pending || wasDown ||
-                (pressedAt>=0 && now-pressedAt<=PenFilter.CLICK_MAX_MS) ||
-                (firstClickAt>=0 && now-firstClickAt<=PenFilter.CLICK_GAP_MS);
+        // A tap belongs to the app that received the original tip down.
+        boolean linked=pending || wasDown;
         String next=foreground.get();
         boolean switched=!Objects.equals(app,next);
         app=next;checkedAt=now;
@@ -84,8 +78,8 @@ final class PenFrames {
         return switched && linked;
     }
     int heartbeat(long now) {
-        if(filtering && ((waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS) ||
-                (armedAt>=0 && now-armedAt>=PenFilter.ARM_WINDOW_MS)))return cancel(PenFilter.EXPIRED,now);
+        if(filtering && waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS)
+            return cancel(PenFilter.EXPIRED,now);
         if(appChanged(now,false,touching))return cancel(PenFilter.LOST,now);
         if(!active || now-lastHeartbeat<160)return 0;
         lastHeartbeat=now;
@@ -93,19 +87,18 @@ final class PenFrames {
     }
     private void clear(){
         target=null;
-        waiting=active=armSent=firstMove=false;
+        waiting=active=firstMove=false;
         x=y=firstX=firstY=0;
         firstUp=0;
-        pressedAt=firstClickAt=armedAt=-1;
     }
     private void point(int type,long now){
         x=tracker.x();y=tracker.y();time=now;kind=type;
     }
-    private int begin(int type,long now){
+    private int begin(long now){
         clear();
         if(filtering)target=new Target(app);
         active=firstMove=true;lastHeartbeat=now;
-        point(type,now);
+        point(PenFilter.SECOND,now);
         return PenFilter.TOUCHING;
     }
     private int cancel(int state,long now){
@@ -115,53 +108,14 @@ final class PenFrames {
         return state;
     }
 
-    // A button transition breaks a screen gesture even if both tap modes
-    // are enabled. Only complete presses during unbroken hover are clicks.
+    // The button only modifies a screen double-tap. Changing its state
+    // cancels a pending pair or a running stroke, even with both modes on.
     private int buttonChange(long now,boolean wasDown,boolean wasRanged){
-        // The first report after an idle timeout can itself be the next
-        // button press. Do not discard click one of a fresh pair.
-        boolean armed=armedAt>=0 && now-armedAt<PenFilter.ARM_WINDOW_MS;
-        boolean interrupted=waiting || active || armed || touching || wasDown;
-        long pressed=pressedAt,first=firstClickAt;
+        boolean interrupted=waiting || active || touching || wasDown;
         cancel(0,now);
-        if((triggers & Gestures.CLICKS)!=0 && wasRanged && !wasDown && !touching && !armed){
-            if(held){
-                pressedAt=now;
-                if(first>=0 && now-first<=PenFilter.CLICK_GAP_MS)firstClickAt=first;
-            }else if(pressed>=0 && now-pressed<=PenFilter.CLICK_MAX_MS){
-                if(first>=0){
-                    armedAt=now;
-                    if(tracker.positioned()){
-                        armSent=true;
-                        point(PenFilter.ARM,now);
-                    }
-                    return 0;
-                }
-                firstClickAt=now;
-            }
-        }
         if(!held || interrupted)return PenFilter.RELEASED;
         if((triggers & Gestures.HELD)!=0)return PenFilter.PRESSED;
         return !wasRanged?PenFilter.HOVER:0;
-    }
-    private int armedFrame(long now){
-        tracker.frame(now,true,touching,true);
-        if(!armSent){
-            // A stationary pen may not have reported both axes yet. Preserve
-            // the release timestamp so waiting for XY never extends the arm.
-            if(touching)return cancel(PenFilter.EXPIRED,now);
-            if(tracker.positioned()){
-                armSent=true;
-                point(PenFilter.ARM,armedAt);
-            }
-        }else if(!tracker.positioned()){
-            return cancel(PenFilter.LOST,now);
-        }else if(touching){
-            return begin(PenFilter.ARM_CONTACT,now);
-        }else if(x!=tracker.x() || y!=tracker.y()){
-            point(PenFilter.ARM_MOVE,now);
-        }
-        return 0;
     }
     int event(int type,int code,int value,long now) {
         kind=0;
@@ -205,7 +159,6 @@ final class PenFrames {
             if(!touching)blocked=false;
             return 0;
         }
-        if(touching)pressedAt=firstClickAt=-1;
         if(active){
             tracker.frame(now,true,touching,true);
             if(!touching){clear();return PenFilter.LIFT;}
@@ -214,18 +167,16 @@ final class PenFrames {
             return heartbeat(now);
         }
         boolean tapEnabled=(triggers & (held?Gestures.HELD:Gestures.TIP))!=0;
-        if((waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS) ||
-                (armedAt>=0 && now-armedAt>=PenFilter.ARM_WINDOW_MS)){
+        if(waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS){
             clear();
             // A late contact can be the first tap of a fresh screen pair.
             tracker.frame(now,true,touching,!tapEnabled);
             return PenFilter.EXPIRED;
         }
-        if(armedAt>=0)return armedFrame(now);
         if(waiting && !wasDown && touching){
             tracker.frame(now,true,true,true);
             if(!tracker.near(firstX,firstY))return cancel(PenFilter.EXPIRED,now);
-            return begin(PenFilter.SECOND,now);
+            return begin(now);
         }
         if(tracker.frame(now,true,touching,!tapEnabled)){
             waiting=true;firstUp=now;

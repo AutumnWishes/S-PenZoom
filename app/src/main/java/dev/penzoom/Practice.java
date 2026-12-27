@@ -69,13 +69,9 @@ public final class Practice extends Activity {
         Options opt=new Options(this);
         int mask=opt.triggers(getPackageName());
         String how=switch(mask){
-            case Gestures.CLICKS -> "Hover, click the S Pen button twice, then touch and drag within 1.5 seconds.";
             case Gestures.HELD -> "Hold the S Pen button and double-tap the butterfly. Drag on the second tap.";
             case Gestures.TIP -> "Leave the button released. Double-tap the butterfly and drag on the second tap.";
-            case Gestures.TIP | Gestures.HELD -> "Double-tap with or without the button held. Drag on the second tap.";
-            case Gestures.CLICKS | Gestures.TIP -> "Double-tap the screen without the button or double-click the button while hovering, then drag.";
-            case Gestures.CLICKS | Gestures.HELD -> "Hold the button and double-tap the screen or double-click the button while hovering, then drag.";
-            case Gestures.ALL -> "Double-tap with or without the button held or double-click the button while hovering, then drag.";
+            case Gestures.ALL -> "Double-tap with or without the button held. Drag on the second tap.";
             default -> opt.triggers()==0?"Enable a gesture in setup.":
                     "Pen Zoom is blocked for all enabled gestures. Allow it in an app filter to test.";
         };

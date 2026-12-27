@@ -6,12 +6,12 @@ import java.util.Map;
 /** Immutable snapshot for one pen session. Default is to allow each enabled
  * gesture. Package matching is exact, including the case of the app ID. */
 final class AppRules {
-    static final AppRules EMPTY=new AppRules(new String[0],new String[0],new String[0]);
+    static final AppRules EMPTY=new AppRules(new String[0],new String[0]);
     private final Map<String,Integer> exclusions=new HashMap<>();
     private final int filtered;
 
-    AppRules(String[] held,String[] tip,String[] clicks) {
-        filtered=add(held,Gestures.HELD) | add(tip,Gestures.TIP) | add(clicks,Gestures.CLICKS);
+    AppRules(String[] held,String[] tip) {
+        filtered=add(held,Gestures.HELD) | add(tip,Gestures.TIP);
     }
     private int add(String[] packages,int flag) {
         for(String name:packages)exclusions.merge(name,flag,(a,b)->a|b);

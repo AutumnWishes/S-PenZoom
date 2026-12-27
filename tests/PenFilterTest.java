@@ -193,12 +193,7 @@ public final class PenFilterTest {
     private static void click(PenFrames f,long start){
         frame(f,start,BUTTON,1);
         eq(0,f.kind);
-        frame(f,start+70,BUTTON,0);
-    }
-    private static void arm(PenFrames f){
-        click(f,10);eq(0,f.kind);
-        click(f,150);eq(PenFilter.ARM,f.kind);eq(220L,f.time);
-        eq(false,f.touching());eq(0,f.heartbeat(400));
+        frame(f,start+70,BUTTON,0);eq(0,f.kind);eq(false,f.touching());
     }
     private static void testCombinations(){
         for(int mask=0;mask<=Gestures.ALL;mask++){
@@ -216,61 +211,71 @@ public final class PenFilterTest {
                 frame(f,380,TOUCH,0);eq(false,f.touching());eq(0,f.kind);
                 if(held)frame(f,390,BUTTON,0);
             }
-            boolean enabled=(mask & Gestures.CLICKS)!=0;
-            PenFrames f=hover(mask);
-            click(f,10);eq(0,f.kind);click(f,150);
-            eq(enabled?PenFilter.ARM:0,f.kind);eq(false,f.touching());
-            f.event(3,0,6000,280);frame(f,280);
-            eq(enabled?PenFilter.ARM_MOVE:0,f.kind);
-            if(enabled){eq(6000/7330f,f.x);eq(280L,f.time);}
-            frame(f,290);eq(0,f.kind);
-            f.event(3,0,1600,360);frame(f,360,TOUCH,1);
-            eq(enabled?PenFilter.ARM_CONTACT:0,f.kind);eq(enabled,f.touching());
-            if(enabled){eq(1600/7330f,f.x);eq(360L,f.time);}
-            f.event(3,1,6000,370);frame(f,370);
-            eq(enabled?PenFilter.DRAG:0,f.kind);
-            // A long pause is independent of the arming timeout.
-            eq(enabled?PenFilter.TOUCHING:0,f.heartbeat(9000));
-            f.event(3,0,5500,9010);frame(f,9010);eq(enabled?PenFilter.DRAG:0,f.kind);
-            frame(f,9020,TOUCH,0);eq(false,f.touching());eq(0,f.kind);
-            frame(f,9040,TOUCH,1);eq(false,f.touching());eq(0,f.kind);
         }
     }
-    private static void testClickTiming(){
-        // Boundary values for the button press, gap and arm.
-        PenFrames f=hover(Gestures.CLICKS);
-        int first=PenFilter.CLICK_MAX_MS,second=first+PenFilter.CLICK_GAP_MS;
-        frame(f,0,BUTTON,1);frame(f,first,BUTTON,0);
-        frame(f,second,BUTTON,1);frame(f,second+first,BUTTON,0);eq(PenFilter.ARM,f.kind);
-        frame(f,second+first+PenFilter.ARM_WINDOW_MS-1,TOUCH,1);
-        eq(PenFilter.ARM_CONTACT,f.kind);
-        for(int delay:new int[]{0,1,2000}){
-            f=hover(Gestures.ALL);arm(f);
-            int expired=220+PenFilter.ARM_WINDOW_MS+delay;
-            eq(PenFilter.EXPIRED,frame(f,expired,TOUCH,1));
-            eq(false,f.touching());eq(0,f.kind);
-            frame(f,expired+70,TOUCH,0);eq(PenFilter.TAP,f.kind);
-        }
-        f=hover(Gestures.CLICKS);arm(f);
-        f.event(3,0,4000,1200);frame(f,1200);eq(PenFilter.ARM_MOVE,f.kind);
-        eq(PenFilter.EXPIRED,frame(f,220+PenFilter.ARM_WINDOW_MS));eq(0,f.kind);
-        frame(f,2300,TOUCH,1);eq(0,f.kind);
-        // No intervening motion report is required to re-arm after timeout.
-        f=hover(Gestures.CLICKS);arm(f);
-        click(f,220+PenFilter.ARM_WINDOW_MS);click(f,370+PenFilter.ARM_WINDOW_MS);
-        eq(PenFilter.ARM,f.kind);
-        f=hover(Gestures.ALL);click(f,10);
-        click(f,81+PenFilter.CLICK_GAP_MS);eq(0,f.kind);
-        for(boolean firstLong:new boolean[]{true,false}){
-            f=hover(Gestures.ALL);
-            long up=10+(firstLong?PenFilter.CLICK_MAX_MS+1:50);
-            frame(f,10,BUTTON,1);frame(f,up,BUTTON,0);eq(0,f.kind);
-            frame(f,up+50,BUTTON,1);
-            frame(f,up+50+(firstLong?50:PenFilter.CLICK_MAX_MS+1),BUTTON,0);
-            eq(0,f.kind);eq(false,f.touching());
+    private static void testButtonClicksIgnored(){
+        eq(Gestures.HELD|Gestures.TIP,Gestures.ALL);
+        // Include the former third bit, as in saved masks from older installs.
+        // Neither two releases, hover movement nor a single touch and drag
+        // may reserve the next contact or start a pinch.
+        for(int legacy=0;legacy<8;legacy++){
+            for(int delay:new int[]{1,100,1200}){
+                PenFrames f=hover(legacy);
+                click(f,10);click(f,150);
+                f.event(3,0,4100,220);frame(f,220);eq(0,f.kind);
+                int down=220+delay;
+                frame(f,down,TOUCH,1);eq(0,f.kind);eq(false,f.touching());
+                f.event(3,1,6700,down+15);frame(f,down+15);
+                eq(0,f.kind);eq(false,f.touching());eq(0,f.heartbeat(down+200));
+                frame(f,down+230,TOUCH,0);eq(0,f.kind);
+            }
+            // Both real gestures must still be available immediately after
+            // the clicks, including while a legacy mask contains bit 4.
+            for(boolean held:new boolean[]{false,true}){
+                boolean enabled=(legacy & (held?Gestures.HELD:Gestures.TIP))!=0;
+                PenFrames f=hover(legacy);
+                click(f,10);click(f,150);
+                if(held)frame(f,235,BUTTON,1);
+                frame(f,245,TOUCH,1);eq(0,f.kind);eq(false,f.touching());
+                frame(f,290,TOUCH,0);
+                eq(enabled?(held?PenFilter.HELD_TAP:PenFilter.TAP):0,f.kind);
+                frame(f,360,TOUCH,1);
+                eq(enabled?PenFilter.SECOND:0,f.kind);eq(enabled,f.touching());
+                f.event(3,1,6200,380);frame(f,380);eq(enabled?PenFilter.DRAG:0,f.kind);
+                frame(f,400,TOUCH,0);eq(false,f.touching());
+            }
         }
     }
-    private static void testClickCancellation(){
+    private static void testDelayedPosition(){
+        // A stationary pen may report the axes only after both button releases.
+        PenFrames f=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),Gestures.ALL);
+        frame(f,0,PEN,1);click(f,10);click(f,150);
+        f.event(3,0,3665,330);frame(f,330);eq(0,f.kind);
+        f.event(3,1,8000,550);frame(f,550);eq(0,f.kind);
+        plainTap(f,580);
+        frame(f,710,TOUCH,1);eq(PenFilter.SECOND,f.kind);
+        f.event(3,1,-1,720);eq(PenFilter.LOST,frame(f,720));eq(false,f.touching());
+        f.event(3,1,5000,750);frame(f,750);eq(0,f.kind);
+        frame(f,780,TOUCH,0);eq(0,f.kind);
+    }
+    private static void testScreenTapTiming(){
+        for(boolean held:new boolean[]{false,true}){
+            for(int offset:new int[]{-1,0,1,2000}){
+                PenFrames f=hover(Gestures.ALL);
+                if(held)frame(f,10,BUTTON,1);
+                frame(f,20,TOUCH,1);frame(f,90,TOUCH,0);
+                int first=held?PenFilter.HELD_TAP:PenFilter.TAP;
+                eq(first,f.kind);
+                long down=90+PenFilter.TAP_WINDOW_MS+offset;
+                eq(offset<0?PenFilter.TOUCHING:PenFilter.EXPIRED,frame(f,down,TOUCH,1));
+                eq(offset<0?PenFilter.SECOND:0,f.kind);
+                eq(offset<0,f.touching());
+                // A late contact is eligible as the first tap of a new pair.
+                frame(f,down+60,TOUCH,0);eq(offset<0?0:first,f.kind);
+            }
+        }
+    }
+    private static void testInterruptions(){
         // Switching button state between taps cannot mix held and plain modes.
         for(boolean held:new boolean[]{false,true}){
             PenFrames f=hover(Gestures.ALL);
@@ -285,59 +290,45 @@ public final class PenFilterTest {
         PenFrames f=hover(Gestures.ALL);plainTap(f,15);click(f,110);
         frame(f,210,TOUCH,1);eq(0,f.kind);eq(false,f.touching());
         frame(f,270,TOUCH,0);click(f,290);eq(0,f.kind);
-        // A held screen stroke preempts a pending click pair.
+        // A press followed by a hold still requires two screen contacts.
         f=hover(Gestures.ALL);click(f,10);frame(f,150,BUTTON,1);
         frame(f,160,TOUCH,1);frame(f,210,TOUCH,0);eq(PenFilter.HELD_TAP,f.kind);
         frame(f,230,TOUCH,1);eq(PenFilter.SECOND,f.kind);
         frame(f,270,TOUCH,0);frame(f,300,BUTTON,0);eq(0,f.kind);
         click(f,340);eq(0,f.kind);
-        f=hover(Gestures.ALL);arm(f);
-        eq(PenFilter.RELEASED,frame(f,250,BUTTON,1));eq(0,f.kind);
-        frame(f,300,BUTTON,0);frame(f,350,TOUCH,1);eq(0,f.kind);
-        f=hover(Gestures.ALL);arm(f);
-        frame(f,240,TOUCH,1);eq(PenFilter.ARM_CONTACT,f.kind);
-        eq(PenFilter.RELEASED,frame(f,300,BUTTON,1));eq(false,f.touching());
-        frame(f,320,BUTTON,0);frame(f,380,TOUCH,0);eq(0,f.kind);
-        // A button and tip transition in a single frame cannot count as a click.
+        // A button and tip transition in a single report is ambiguous.
         f=hover(Gestures.ALL);click(f,10);frame(f,180,BUTTON,1);
         frame(f,200,BUTTON,0,TOUCH,1);eq(0,f.kind);
         frame(f,260,TOUCH,0);eq(0,f.kind);
         for(int[] glitch:new int[][]{{BUTTON,1,BUTTON,0},{TOUCH,1,TOUCH,0},{PEN,0,PEN,1}}){
-            f=hover(Gestures.ALL);arm(f);
-            frame(f,250,glitch);eq(0,f.kind);
-            frame(f,280,TOUCH,1);eq(0,f.kind);
+            f=hover(Gestures.ALL);plainTap(f,10);
+            frame(f,125,glitch);eq(0,f.kind);
+            frame(f,180,TOUCH,1);eq(0,f.kind);eq(false,f.touching());
         }
-        f=hover(Gestures.ALL);arm(f);
-        eq(PenFilter.OUT,frame(f,250,PEN,0));
-        frame(f,290,PEN,1);frame(f,310,TOUCH,1);eq(0,f.kind);
-        f=hover(Gestures.ALL);arm(f);
-        eq(PenFilter.LOST,f.event(0,3,0,250));
-        frame(f,260);frame(f,270,PEN,1);frame(f,290,TOUCH,1);eq(0,f.kind);
-        f=hover(Gestures.ALL);arm(f);
-        eq(PenFilter.LOST,frame(f,205,TOUCH,1));eq(0,f.kind);
-        f=hover(Gestures.CLICKS);click(f,10);
-        frame(f,120,BUTTON,0);frame(f,160,BUTTON,2);frame(f,170,BUTTON,0);
-        eq(0,f.kind);frame(f,185,TOUCH,1);eq(0,f.kind);
-        // A button already down at connection cannot count as click one.
+        f=hover(Gestures.ALL);plainTap(f,10);
+        eq(PenFilter.OUT,frame(f,125,PEN,0));
+        frame(f,155,PEN,1);frame(f,180,TOUCH,1);eq(0,f.kind);
+        f=hover(Gestures.ALL);plainTap(f,10);
+        eq(PenFilter.LOST,f.event(0,3,0,125));
+        frame(f,150);frame(f,170,PEN,1);frame(f,180,TOUCH,1);eq(0,f.kind);
+        f=hover(Gestures.ALL);plainTap(f,10);
+        eq(PenFilter.LOST,frame(f,65,TOUCH,1));eq(0,f.kind);
+        // A pre-existing hold can qualify the tap pair. Releasing during
+        // the drag must end it and ignore any continued contact.
         PenFilter held=parse(PEN_INFO.replace("BTN_TOOL_PEN","BTN_DIGI*")
                 .replace("BTN_STYLUS ","BTN_STYLUS* ")).newFilter();
         f=new PenFrames(held,new TipTracker(0,7330,0,15881),Gestures.ALL);
         f.event(3,0,3665,0);f.event(3,1,8000,0);
-        frame(f,10,BUTTON,0);click(f,30);eq(0,f.kind);
-    }
-    private static void testArmPosition(){
-        PenFrames f=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),Gestures.ALL);
-        frame(f,0,PEN,1);click(f,10);click(f,150);eq(0,f.kind);
-        f.event(3,0,3665,330);frame(f,330);eq(0,f.kind);
-        f.event(3,1,8000,550);frame(f,550);eq(PenFilter.ARM,f.kind);
-        eq(220L,f.time);eq(.5f,f.x);eq(8000/15881f,f.y);
-        frame(f,580,TOUCH,1);eq(PenFilter.ARM_CONTACT,f.kind);
-        f=hover(Gestures.CLICKS);arm(f);
-        f.event(3,1,-1,280);eq(PenFilter.LOST,frame(f,280));eq(0,f.kind);
-        f.event(3,1,5000,350);frame(f,350,TOUCH,1);eq(0,f.kind);
+        frame(f,10,TOUCH,1);frame(f,80,TOUCH,0);eq(PenFilter.HELD_TAP,f.kind);
+        frame(f,150,TOUCH,1);eq(PenFilter.SECOND,f.kind);
+        f.event(3,1,6900,160);frame(f,160);eq(PenFilter.DRAG,f.kind);
+        eq(PenFilter.RELEASED,frame(f,180,BUTTON,0));eq(false,f.touching());
+        f.event(3,1,5900,200);frame(f,200);eq(0,f.kind);
+        frame(f,220,TOUCH,0);eq(0,f.kind);
+        plainTap(f,240);
     }
     public static void main(String[] args){
-        testCombinations();testClickTiming();testClickCancellation();testArmPosition();
+        testCombinations();testButtonClicksIgnored();testDelayedPosition();testScreenTapTiming();testInterruptions();
         testGalaxyDescription();testDiscovery();testContact();testPlainMode();
         System.out.println("PenFilter passed "+checks+" checks.");
     }

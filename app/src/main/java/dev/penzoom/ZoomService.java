@@ -28,9 +28,7 @@ public final class ZoomService extends AccessibilityService {
     private Context overlayContext;
     private Pinch pinch;
     private View pad;
-    private WindowManager.LayoutParams padLayout;
-    private Rect usable;
-    private int padRadius,padX,padY,pendingTrigger;
+    private int pendingTrigger;
     private boolean registered,waitingForRegion,padTouched,accepted,sent;
     private int rotation;
     private Rect displayBounds;
@@ -88,7 +86,7 @@ public final class ZoomService extends AccessibilityService {
         return getSystemService(PowerManager.class).isInteractive() &&
             !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
-    private boolean canArm(){
+    private boolean canStartTap(){
         return current==this && watching && opt.triggers()!=0 && safe() && online() && pinch==null &&
             !getSystemService(AccessibilityManager.class).isTouchExplorationEnabled();
     }
@@ -140,49 +138,26 @@ public final class ZoomService extends AccessibilityService {
         lp.gravity=Gravity.TOP|Gravity.LEFT;
         return lp;
     }
-    // Both shortcuts and screen taps use a small, short-lived window to
-    // separate the physical pen from the app that will receive the pinch.
-    private void placePad(int cx,int cy){
-        padX=cx;padY=cy;
-        int left=Math.max(usable.left,cx-padRadius),top=Math.max(usable.top,cy-padRadius);
-        padLayout.width=Math.min(usable.right,cx+padRadius+1)-left;
-        padLayout.height=Math.min(usable.bottom,cy+padRadius+1)-top;
-        padLayout.x=left-displayBounds.left;padLayout.y=top-displayBounds.top;
-    }
-    private boolean insidePad(int x,int y){
-        if(padLayout==null)return false;
-        int dx=x-displayBounds.left-padLayout.x;
-        int dy=y-displayBounds.top-padLayout.y;
-        return dx>=0 && dy>=0 && dx<padLayout.width && dy<padLayout.height;
-    }
-    private void followHover(float x,float y){
-        if(pad==null || padTouched || pendingTrigger!=Gestures.CLICKS)return;
-        int cx=Math.round(screenX(x,y)),cy=Math.round(screenY(x,y));
-        if(!usable.contains(cx,cy)){stop(true);return;}
-        // Avoid moving the window for small hover jitter. The arm timer
-        // belongs to the original second click and is never reset here.
-        if(Math.max(Math.abs(cx-padX),Math.abs(cy-padY))<padRadius/3)return;
-        try{
-            placePad(cx,cy);
-            wm.updateViewLayout(pad,padLayout);
-        }catch(RuntimeException ex){stop(true);last="Could not follow the pen.";}
-    }
+    // Reserve only the area of the first screen tap for a possible second tap.
     private boolean offerPad(float x,float y){
         removePad();
         try{
             WindowMetrics metrics=wm.getCurrentWindowMetrics();
             displayBounds=new Rect(metrics.getBounds());
             rotation=getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getRotation();
-            usable=new Rect(displayBounds);
+            Rect usable=new Rect(displayBounds);
             usable.inset(metrics.getWindowInsets().getInsetsIgnoringVisibility(
                     WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()));
             int cx=Math.round(screenX(x,y)),cy=Math.round(screenY(x,y));
             if(!usable.contains(cx,cy))return false;
             // Match the digitizer's 7.5% radial tolerance with a little
             // extra space for calibration differences at the edges.
-            padRadius=Math.round(Math.min(displayBounds.width(),displayBounds.height())*.08f);
-            padLayout=layout(padRadius*2+1,padRadius*2+1);
-            placePad(cx,cy);
+            int radius=Math.round(Math.min(displayBounds.width(),displayBounds.height())*.08f);
+            int left=Math.max(usable.left,cx-radius),top=Math.max(usable.top,cy-radius);
+            WindowManager.LayoutParams padLayout=layout(Math.min(usable.right,cx+radius+1)-left,
+                    Math.min(usable.bottom,cy+radius+1)-top);
+            padLayout.x=left-displayBounds.left;
+            padLayout.y=top-displayBounds.top;
             padLayout.setTitle("Pen Zoom input");
             pad=new View(overlayContext){
                 @Override public boolean onTouchEvent(MotionEvent event){
@@ -205,8 +180,6 @@ public final class ZoomService extends AccessibilityService {
     }
     private void removePad(){
         waitingForRegion=padTouched=false;
-        padLayout=null;usable=null;
-        padX=padY=padRadius=0;
         if(pad==null)return;
         View old=pad;pad=null;
         try{wm.removeViewImmediate(old);}catch(RuntimeException ignored){}
@@ -238,43 +211,26 @@ public final class ZoomService extends AccessibilityService {
         int trigger=switch(kind){
             case PenFilter.TAP -> Gestures.TIP;
             case PenFilter.HELD_TAP -> Gestures.HELD;
-            case PenFilter.ARM -> Gestures.CLICKS;
             default -> 0;
         };
         if(trigger!=0){
-            int window=trigger==Gestures.CLICKS?PenFilter.ARM_WINDOW_MS:PenFilter.TAP_WINDOW_MS;
-            if(age<0 || age>=window || (opt.triggers()&trigger)==0 || !canArm())return;
+            int window=PenFilter.TAP_WINDOW_MS;
+            if(age<0 || age>=window || (opt.triggers()&trigger)==0 || !canStartTap())return;
             if(pendingTrigger!=0)stop(true);
             if(!offerPad(x,y)){last="Try nearer the center of the screen.";return;}
             pendingSince=time;
             pendingTrigger=trigger;
-            penStatus=switch(trigger){
-                case Gestures.CLICKS -> "Button clicked twice  ·  Touch and drag";
-                case Gestures.HELD -> "First tap  ·  Keep the button held";
-                default -> "First tap  ·  Tap again and drag";
-            };
+            penStatus=trigger==Gestures.HELD?"First tap  ·  Keep the button held":
+                    "First tap  ·  Tap again and drag";
             h.removeCallbacks(expire);
             h.postDelayed(expire,Math.max(0,time+window-now()));
             return;
         }
-        if(kind==PenFilter.ARM_MOVE){
-            if(pendingTrigger==Gestures.CLICKS && time>=pendingSince && age>=0 && age<180 &&
-                    now()-pendingSince<PenFilter.ARM_WINDOW_MS)followHover(x,y);
-            return;
-        }
-        if(kind==PenFilter.SECOND || kind==PenFilter.ARM_CONTACT){
+        if(kind==PenFilter.SECOND){
             if(pinch!=null)return;
-            boolean clicked=kind==PenFilter.ARM_CONTACT;
-            int window=clicked?PenFilter.ARM_WINDOW_MS:PenFilter.TAP_WINDOW_MS;
-            if(pendingSince<0 || time<pendingSince || time-pendingSince>=window ||
-                    clicked!=(pendingTrigger==Gestures.CLICKS) || (opt.triggers()&pendingTrigger)==0 ||
-                    pad==null || age<0 || age>180 || !canArm()){
+            if(pendingSince<0 || time<pendingSince || time-pendingSince>=PenFilter.TAP_WINDOW_MS ||
+                    (opt.triggers()&pendingTrigger)==0 || pad==null || age<0 || age>180 || !canStartTap()){
                 stop(true);return;
-            }
-            // A jump too large to have reached the temporary pen window
-            // would send the drag to the underlying app. Don't inject there.
-            if(clicked && !padTouched && !insidePad(Math.round(screenX(x,y)),Math.round(screenY(x,y)))){
-                stop(true);last="Hover over the zoom point before touching.";return;
             }
             h.removeCallbacks(expire);
             pendingSince=-1;

@@ -1,6 +1,5 @@
 package dev.penzoom;
 
-import java.util.Objects;
 import java.util.function.Supplier;
 
 /** One verified pen node, one candidate or active stroke at a time. Only
@@ -14,17 +13,27 @@ final class PenFrames {
     private final boolean filtering;
     private int triggers;
     private String app;
-    // Only this tiny snapshot is shared with the output thread. A null name
-    // represents an unfiltered gesture while the task name is unavailable.
+    // The two workers can see different foreground samples. Keep the first
+    // known name across gaps, and retire the whole target on physical lift.
     private static final class Target {
-        final String name;
-        Target(String name){this.name=name;}
+        final long id;
+        final boolean needsApp;
+        private String name;
+        Target(long id,String name,boolean needsApp){
+            this.id=id;this.name=name;this.needsApp=needsApp;
+        }
+        synchronized boolean matches(String next){
+            if(next==null || next.isEmpty())return !needsApp;
+            if(name==null)name=next;
+            return name.equals(next);
+        }
     }
+    long sequence;
     private volatile Target target;
-    boolean canBegin(Supplier<String> displayApp){
-        if(!filtering)return true;
+    boolean canBegin(long stroke,Supplier<String> displayApp){
         Target expected=target;
-        return expected!=null && Objects.equals(expected.name,displayApp.get()) && expected==target;
+        return expected!=null && expected.id==stroke &&
+                (!filtering || expected.matches(displayApp.get())) && expected==target;
     }
     private long checkedAt;
     private boolean firstMove;
@@ -72,10 +81,20 @@ final class PenFrames {
         // A tap belongs to the app that received the original tip down.
         boolean linked=pending || wasDown;
         String next=foreground.get();
-        boolean switched=!Objects.equals(app,next);
-        app=next;checkedAt=now;
+        if(next!=null && next.isEmpty())next=null;
+        checkedAt=now;
         triggers=rules.allowed(enabled,next);
-        return switched && linked;
+        // A failed lookup pauses only gestures that actually have exclusions.
+        // Do not erase a known package or let a blocked tap become eligible.
+        int gesture=held?Gestures.HELD:Gestures.TIP;
+        boolean switched=false;
+        if(linked){
+            if(target!=null)switched=!target.matches(next);
+            else if(app==null || next==null)switched=rules.needed(gesture);
+            else switched=!app.equals(next);
+        }
+        if(!linked || next!=null)app=next;
+        return switched;
     }
     int heartbeat(long now) {
         if(filtering && waiting && now-firstUp>=PenFilter.TAP_WINDOW_MS)
@@ -96,7 +115,7 @@ final class PenFrames {
     }
     private int begin(long now){
         clear();
-        if(filtering)target=new Target(app);
+        target=new Target(++sequence,app,rules.needed(held?Gestures.HELD:Gestures.TIP));
         active=firstMove=true;lastHeartbeat=now;
         point(PenFilter.SECOND,now);
         return PenFilter.TOUCHING;

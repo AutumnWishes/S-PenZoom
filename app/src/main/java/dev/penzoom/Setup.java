@@ -108,7 +108,7 @@ public final class Setup extends Activity {
         });
         penInfo=text(card,"",14,MINT,0,false);
         text(card,"Zoom gestures",19,TEXT,18,true);
-        text(card,"Each gesture has its own app filter. All apps start allowed. The main switch pauses zoom and keeps your choices.",14,SUB,6,false);
+        text(card,"Turn on a gesture to use it in all apps. In its app filter, turn on a switch to block that app.",14,SUB,6,false);
         gestureSwitch(card,Gestures.HELD,
                 "Hold the button through both screen taps. Drag on the second tap.");
         gestureSwitch(card,Gestures.TIP,
@@ -178,7 +178,7 @@ public final class Setup extends Activity {
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
         text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.1",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.2",13,SUB,20,false);
         setContentView(scroll);refresh();
     }
     private void gestureChanged(){
@@ -210,7 +210,8 @@ public final class Setup extends Activity {
         penInfo.setTextColor(ready?MINT:SUB);
         instruction.setText(directions(opt.reverse()));
         test.setEnabled(ready);test.setAlpha(ready?1f:.45f);
-        history.setText(ready?s.last:"");
+        history.setText(!ready?"":s.detectedCount==0?s.last:
+                "This session  ·  "+s.detectedCount+" detected  ·  "+s.acceptedCount+" accepted by Android\n"+s.last);
         history.setVisibility(ready?View.VISIBLE:View.GONE);
     }
     @Override protected void onResume(){super.onResume();refreshFilters();active=true;h.post(tick);}

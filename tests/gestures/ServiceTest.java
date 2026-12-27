@@ -250,10 +250,11 @@ public final class ServiceTest {
         }
     }
     private static final String PHOTO="example.photo", OTHER="example.photo.editor";
+    private static final String GAME="com.supercell.clashofclans";
     private static final int[] SHORTCUTS={Gestures.HELD,Gestures.TIP};
     private static String foreground;
     private static void setAllowed(String pkg,int mask){
-        for(int flag:SHORTCUTS)opt.allow(flag,pkg,(mask&flag)!=0);
+        for(int flag:SHORTCUTS)opt.setBlocked(flag,pkg,(mask&flag)==0);
     }
     private static void applyFilters(String pkg){
         foreground=pkg;
@@ -267,6 +268,16 @@ public final class ServiceTest {
         boot(Gestures.ALL);
         for(int flag:SHORTCUTS)check(opt.blocked(flag).isEmpty());
         check(opt.triggers(PHOTO)==Gestures.ALL && opt.triggers(null)==Gestures.ALL);
+        // The filter switch directly represents membership in the saved
+        // block list. Switching it off keeps other gestures independent.
+        opt.setBlocked(Gestures.TIP,GAME,true);
+        Options reopened=new Options(service);
+        check(reopened.blocked(Gestures.TIP).contains(GAME));
+        check(!reopened.blocked(Gestures.HELD).contains(GAME));
+        check(reopened.triggers(GAME)==Gestures.HELD);
+        check(reopened.triggers("example.new")==Gestures.ALL);
+        reopened.setBlocked(Gestures.TIP,GAME,false);
+        check(opt.blocked(Gestures.TIP).isEmpty() && opt.triggers(GAME)==Gestures.ALL);
         setAllowed(PHOTO,Gestures.HELD);
         setAllowed(OTHER,0);
         Options restored=new Options(service);
@@ -276,8 +287,8 @@ public final class ServiceTest {
         AppRules saved=opt.rules();
         restored.blocked(Gestures.TIP).clear();
         check(opt.blocked(Gestures.TIP).size()==2);
-        opt.allow(Gestures.TIP,PHOTO,true);
-        opt.allow(Gestures.TIP,PHOTO,true);
+        opt.setBlocked(Gestures.TIP,PHOTO,false);
+        opt.setBlocked(Gestures.TIP,PHOTO,false);
         check(restored.blocked(Gestures.TIP).equals(java.util.Set.of(OTHER)));
         check(saved.allowed(Gestures.ALL,PHOTO)==Gestures.HELD);
         opt.allowAll(Gestures.HELD);
@@ -292,7 +303,7 @@ public final class ServiceTest {
         for(int flag:SHORTCUTS)opt.allowAll(flag);
         check(restored.triggers(OTHER)==Gestures.ALL && restored.triggers(null)==Gestures.ALL);
         // With no active exceptions, the default path needs no foreground lookup.
-        boot(Gestures.TIP);opt.allow(Gestures.HELD,PHOTO,false);
+        boot(Gestures.TIP);opt.setBlocked(Gestures.HELD,PHOTO,true);
         frames=new PenFrames(new PenFilter(),new TipTracker(0,7330,0,15881),PenBridge.triggers,
                 opt.rules(),()->{throw new AssertionError("unnecessary app lookup");});
         frame(1,PEN,1,3,0,3665,3,1,7940);
@@ -331,6 +342,89 @@ public final class ServiceTest {
         frame(1,TIP,1);advance(55);move(6200);silent();check(zoom()>1);
         frame(1,TIP,0);off();
     }
+    // One game, reader and service for the whole run. No relaunch or
+    // preference refresh is allowed to reset state between attempts.
+    private static void repeatFilteredGestures(){
+        boot(Gestures.ALL);setAllowed(GAME,Gestures.HELD);applyFilters(GAME);
+        Display.rotation=1;
+        for(int i=0;i<12;i++){
+            moveTo(3665,7940);
+            if(i%4!=1){
+                // A blocked screen-only attempt must not reserve contact or
+                // prevent the next held gesture from starting.
+                int saved=phases.size();
+                tap();advance(60);off();
+                frame(1,TIP,1);advance(60);move(6200);frame(1,TIP,0);
+                off();check(phases.size()==saved);
+                moveTo(3665,7940);frame(1,BUTTON,1);advance(90);
+            }
+            long starts=count(BEGIN),moves=count(MOVE);
+            tap();advance(65);check(WindowManager.pad!=null);
+            if(i%2==0)check(WindowManager.pad.onTouchEvent(new MotionEvent(MotionEvent.TOOL_TYPE_STYLUS)));
+            frame(1,TIP,1);advance(55);silent();check(frames.canBegin(frames.sequence,()->foreground));
+            move(i%2==0?6200:9600);
+            check(count(BEGIN)>starts && count(MOVE)>moves);
+            events.event(18,"");
+            events.event(18,""); // Some strokes span several finger pairs.
+            check(service.detectedCount==i+1 && service.acceptedCount==i+1);
+            switch(i%4){
+                case 0 -> frame(1,TIP,0); // keep the button down for another pair
+                case 1 -> {frame(1,TIP,0);advance(20);frame(1,BUTTON,0);}
+                case 2 -> {frame(1,BUTTON,0);advance(20);frame(1,TIP,0);}
+                case 3 -> {frame(1,TIP,0,1,BUTTON,0);frame(1,PEN,0);advance(900);
+                           frame(1,PEN,1,3,0,3665,3,1,7940);}
+            }
+            off();check(!frames.canBegin(frames.sequence,()->foreground));
+            check(count(BEGIN)==count(END) && count(CANCEL)==0);
+            advance(95);
+        }
+        Display.rotation=0;
+        service.reconnect();
+        check(service.detectedCount==0 && service.acceptedCount==0);
+    }
+    private static void intermittentForeground(){
+        boot(Gestures.ALL);setAllowed(GAME,Gestures.HELD);applyFilters(GAME);
+        begin();move(6200);check(count(MOVE)>0);
+        long firstStroke=frames.sequence;
+        frame(1,TIP,0);frame(1,BUTTON,0);off();
+        long moves=count(MOVE);
+        // Only the plain double-tap has exclusions. A missing task name
+        // on the next button-held zoom must not count as a switch.
+        moveTo(3665,7940);first();foreground=null;
+        frame(1,TIP,1);advance(55);silent();
+        check(!frames.canBegin(firstStroke,()->GAME));
+        check(frames.canBegin(frames.sequence,()->null));
+        check(frames.canBegin(frames.sequence,()->GAME));
+        move(6200);check(count(MOVE)>moves);moves=count(MOVE);
+        foreground=GAME;advance(100);move(5900);silent();
+        check(count(MOVE)>moves && count(CANCEL)==0);
+        // An actual change of package still cancels, even across a gap.
+        foreground=null;advance(100);move(5500);silent();
+        check(!frames.canBegin(frames.sequence,()->OTHER));
+        foreground=OTHER;advance(100);move(5100);off();
+        check(count(CANCEL)==1);
+        frame(1,TIP,0);frame(1,BUTTON,0);moveTo(3665,7940);
+        // A filtered gesture must fail closed at every stage, including
+        // the output worker's independent foreground check.
+        int saved=phases.size();
+        foreground=null;tap();off();
+        foreground=GAME;tap();off();
+        foreground=OTHER;tap();advance(60);check(WindowManager.pad!=null);
+        foreground=null;frame(1,TIP,1);advance(60);move(6200);off();
+        frame(1,TIP,0);check(phases.size()==saved);
+        foreground=OTHER;tap();advance(60);frame(1,TIP,1);
+        check(frames.canBegin(frames.sequence,()->OTHER));
+        check(!frames.canBegin(frames.sequence,()->null));
+        check(!frames.canBegin(frames.sequence,()->GAME));
+        frame(1,TIP,0);off();
+        // When the first available name comes from the output worker,
+        // the detector must also remember it and catch a subsequent switch.
+        moveTo(3665,7940);foreground=null;first();
+        frame(1,TIP,1);advance(55);silent();
+        check(frames.canBegin(frames.sequence,()->GAME));
+        foreground=OTHER;move(6100);off();
+        check(phases.size()==saved);frame(1,TIP,0);frame(1,BUTTON,0);
+    }
     private static void appChanges(){
         // Keep the same worker alive as the foreground changes.
         boot(Gestures.ALL);setAllowed(PHOTO,0);applyFilters(PHOTO);
@@ -359,9 +453,9 @@ public final class ServiceTest {
         // visible to the output worker even before the next pen report.
         boot(Gestures.TIP);setAllowed(PHOTO,0);applyFilters(OTHER);
         first();frame(1,TIP,1);
-        check(frames.canBegin(()->OTHER));
-        check(!frames.canBegin(()->PHOTO) && !frames.canBegin(()->null));
-        frame(1,TIP,0);off();check(!frames.canBegin(()->OTHER));
+        check(frames.canBegin(frames.sequence,()->OTHER));
+        check(!frames.canBegin(frames.sequence,()->PHOTO) && !frames.canBegin(frames.sequence,()->null));
+        frame(1,TIP,0);off();check(!frames.canBegin(frames.sequence,()->OTHER));
         // A running pinch must be cancelled rather than carried into a
         // blocked app. A filter edit must also cancel any pending contact.
         boot(Gestures.TIP);setAllowed(PHOTO,0);applyFilters(OTHER);
@@ -369,11 +463,12 @@ public final class ServiceTest {
         long moves=count(MOVE);foreground=PHOTO;advance(250);move(5500);
         off();check(count(CANCEL)==1 && count(MOVE)==moves);
         boot(Gestures.ALL);applyFilters(OTHER);tap();check(WindowManager.pad!=null);
-        opt.allow(Gestures.TIP,OTHER,false);service.filtersChanged();
+        opt.setBlocked(Gestures.TIP,OTHER,true);service.filtersChanged();
         off();advance(400);off();check(phases.isEmpty());
     }
     public static void main(String[] args){
-        settings();legacySettings();buttonAlone();appSettings();appCombinations();appChanges();
+        settings();legacySettings();buttonAlone();appSettings();appCombinations();
+        repeatFilteredGestures();intermittentForeground();appChanges();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();

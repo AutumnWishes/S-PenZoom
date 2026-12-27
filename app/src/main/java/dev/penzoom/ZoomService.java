@@ -29,6 +29,9 @@ public final class ZoomService extends AccessibilityService {
     private Pinch pinch;
     private View pad;
     private int pendingTrigger;
+    // Setup-only session totals distinguish a missed double tap from
+    // Android accepting input that an app did not act on. Never persisted.
+    int detectedCount,acceptedCount;
     private boolean registered,waitingForRegion,padTouched,accepted,sent;
     private int rotation;
     private Rect displayBounds;
@@ -79,6 +82,8 @@ public final class ZoomService extends AccessibilityService {
     }
     void reconnect(){
         stop(true);watching=false;
+        detectedCount=acceptedCount=0;
+        last="Ready for a test.";
         penStatus=opt.triggers()!=0?"Checking the S Pen…":"Off";
         bridge.restart(opt);
     }
@@ -102,8 +107,9 @@ public final class ZoomService extends AccessibilityService {
             case 18:
                 // A successful input dispatcher result is distinct from a MOVE
                 // reaching the app. Practice measures that separately.
-                if(sent && pinch!=null){
+                if(sent && pinch!=null && !accepted){
                     accepted=true;
+                    acceptedCount++;
                     last="Android accepted the pinch.";
                 }
                 break;
@@ -265,6 +271,7 @@ public final class ZoomService extends AccessibilityService {
                     config.getScaledDoubleTapSlop());
             if(pinch==null){stop(true);last="Start farther from the edge.";return;}
             lastContact=now();
+            detectedCount++;
             sent=accepted=false;
             waitingForRegion=true;
             h.postDelayed(watchdog,250);

@@ -26,14 +26,14 @@ final class PenBridge implements Pinch.Sink {
     private boolean enabled,closed,ready;
     private int triggers;
     private String[] held,tip;
-    private long reconnectAfter;
+    private long reconnectAfter,activeStroke;
     private final Runnable connectLater=this::connect;
     private IPenWatcher remote;
     boolean ready(){ return ready && remote!=null; }
     @Override public boolean send(int phase,Pinch p){
-        if(!ready() || p==null) return false;
+        if(!ready() || p==null || activeStroke==0) return false;
         try {
-            remote.pinch(phase,android.os.SystemClock.uptimeMillis(),p.cx,p.cy,p.vertical,p.firstPositive,p.radius);
+            remote.pinch(phase,android.os.SystemClock.uptimeMillis(),p.cx,p.cy,p.vertical,p.firstPositive,p.radius,activeStroke);
             return true;
         } catch(Exception e) {
             h.post(this::lost);
@@ -58,7 +58,7 @@ final class PenBridge implements Pinch.Sink {
         this.points=points;
         this.hooks=hooks;
         args=new Shizuku.UserServiceArgs(new ComponentName(c,PenWatcher.class))
-            .daemon(false).debuggable(false).processNameSuffix("pen").version(10);
+            .daemon(false).debuggable(false).processNameSuffix("pen").version(11);
         Shizuku.addBinderReceivedListener(received);
         Shizuku.addBinderDeadListener(died);
     }
@@ -95,13 +95,28 @@ final class PenBridge implements Pinch.Sink {
                                     if (connection!=mine || closed || !enabled) return;
                                     if (code==8) { fail(text); return; }
                                     if (code==7) ready=true;
-                                    if(ready) hooks.event(code,text);
+                                    if(!ready)return;
+                                    // The release itself still sends END using the old ID.
+                                    hooks.event(code,text);
+                                    switch(code){
+                                        case PenFilter.LIFT, PenFilter.OUT, PenFilter.RELEASED,
+                                             PenFilter.EXPIRED, PenFilter.LOST, PenFilter.ERROR -> activeStroke=0;
+                                    }
                                 });
                             }
-                            @Override public void point(int kind,float x,float y,long time) {
+                            @Override public void point(int kind,float x,float y,long time,long stroke) {
                                 h.post(()->{
-                                    if(connection==mine && !closed && enabled && ready)
-                                        points.point(kind,x,y,time);
+                                    if(connection!=mine || closed || !enabled || !ready)return;
+                                    if(kind==PenFilter.SECOND)activeStroke=stroke;
+                                    else if(kind==PenFilter.DRAG && stroke!=activeStroke)return;
+                                    points.point(kind,x,y,time);
+                                });
+                            }
+                            @Override public void output(long stroke,int code,String message){
+                                // The output queue can finish after a new pair has started.
+                                h.post(()->{
+                                    if(connection==mine && !closed && ready && stroke!=0 && stroke==activeStroke)
+                                        hooks.event(code,message);
                                 });
                             }
                         },triggers,held,tip);
@@ -124,7 +139,7 @@ final class PenBridge implements Pinch.Sink {
     private void fail(String text) { disconnect(); hooks.event(8,text); }
     private void disconnect() {
         ServiceConnection c=connection;
-        connection=null; ready=false;remote=null;
+        connection=null; ready=false;remote=null;activeStroke=0;
         if (c!=null) {
             reconnectAfter=android.os.SystemClock.uptimeMillis()+350;
             try { Shizuku.unbindUserService(args,c,true); } catch(RuntimeException ignored) {}

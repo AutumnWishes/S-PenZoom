@@ -8,7 +8,7 @@ import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.MotionEvent;
 import java.lang.reflect.Method;
-import java.util.function.BooleanSupplier;
+import java.util.function.LongPredicate;
 
 /** Only loaded in the separate Shizuku worker. No command channel for keys, taps, or scripts. */
 final class LiveOutput {
@@ -17,7 +17,7 @@ final class LiveOutput {
     private final Method inject;
     private final HandlerThread thread=new HandlerThread("Pinch");
     private final Handler h;
-    private long down;
+    private long down,ownerStroke;
     private int count;
     private float x,y,r,base;
     private boolean axis,positive,firstMove;
@@ -25,9 +25,9 @@ final class LiveOutput {
     private final MotionEvent.PointerProperties[] properties=new MotionEvent.PointerProperties[2];
     private final MotionEvent.PointerCoords[] coords=new MotionEvent.PointerCoords[2];
 
-    private final BooleanSupplier canBegin;
+    private final LongPredicate canBegin;
 
-    LiveOutput(IPenListener listener,BooleanSupplier canBegin) throws Exception {
+    LiveOutput(IPenListener listener,LongPredicate canBegin) throws Exception {
         this.listener=listener;
         this.canBegin=canBegin;
         Class<?> type=Class.forName("android.hardware.input.InputManagerGlobal");
@@ -59,7 +59,7 @@ final class LiveOutput {
         } finally { e.recycle(); }
     }
     private void error(String text) {
-        try {listener.state(9,text);} catch(RemoteException ignored){}
+        try {listener.output(ownerStroke,9,text);} catch(RemoteException ignored){}
     }
     private final Runnable expired=()->{
         synchronized(this){
@@ -68,15 +68,25 @@ final class LiveOutput {
     };
     private void abort() {
         h.removeCallbacks(expired);
-        if(count>0) try {event(MotionEvent.ACTION_CANCEL,count,false);}
+        if(count>0) try {event(MotionEvent.ACTION_CANCEL,count,true);}
             catch(Exception ignored){}
         count=0;
     }
-    void submit(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius) {
-        if(!closed) h.post(()->frame(phase,sent,cx,cy,vertical,firstPositive,radius));
+    void submit(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke) {
+        if(!closed) h.post(()->frame(phase,sent,cx,cy,vertical,firstPositive,radius,stroke));
     }
-    private synchronized void frame(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius){
-        if(closed) return;
+    private synchronized void frame(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke){
+        if(closed || stroke<=0)return;
+        if(phase==Pinch.BEGIN){
+            // The physical tip can already be up, or a later stroke can be
+            // in progress. Check ownership before touching any open pair.
+            if(!canBegin.test(stroke)){
+                try {listener.output(stroke,PenFilter.LOST,"");} catch(RemoteException ignored){}
+                return;
+            }
+            abort();
+            ownerStroke=stroke;
+        }else if(stroke!=ownerStroke)return;
         long now=SystemClock.uptimeMillis();
         if(phase==Pinch.CANCEL) {abort();return;}
         if(now-sent>380 || sent>now+30) {
@@ -87,16 +97,9 @@ final class LiveOutput {
         }
         try {
             if(phase==Pinch.BEGIN) {
-                abort();
                 if(!Float.isFinite(cx+cy+radius)||cx<0||cy<0||cx>10000||cy>10000||
                         radius<12||radius>1300||(vertical?cy:cx)<radius) {
                     error("Invalid starting pinch position. Try closer to the center.");return;
-                }
-                // During the two-frame handoff another app may have taken focus.
-                // Check each new finger pair before sending even the first down.
-                if(!canBegin.getAsBoolean()){
-                    listener.state(PenFilter.LOST,"");
-                    return;
                 }
                 x=cx;y=cy;axis=vertical;positive=firstPositive;base=r=radius;down=SystemClock.uptimeMillis();
                 firstMove=true;
@@ -113,12 +116,14 @@ final class LiveOutput {
                 event(MotionEvent.ACTION_MOVE,2,firstMove);
                 if(firstMove){
                     firstMove=false;
-                    listener.state(18,"");
+                    listener.output(ownerStroke,18,"");
                 }
             } else if(count==2 && phase==Pinch.END) {
-                event(MotionEvent.ACTION_POINTER_UP | (1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,false);
+                // Verify both lifts. If one fails, cancel exactly the contacts
+                // that are still down before the next pinch can start.
+                event(MotionEvent.ACTION_POINTER_UP | (1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,true);
                 count=1;
-                event(MotionEvent.ACTION_UP,1,false);
+                event(MotionEvent.ACTION_UP,1,true);
                 count=0;
             }
             h.removeCallbacks(expired);

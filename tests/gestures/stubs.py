@@ -206,7 +206,8 @@ stub('android/os/IBinder','public class IBinder {public boolean pingBinder(){ret
 stub('dev/penzoom/PenWatcher','class PenWatcher {}')
 stub('dev/penzoom/IPenListener','''interface IPenListener{
  void state(int code,String text);
- void point(int kind,float x,float y,long time);
+ void point(int kind,float x,float y,long time,long stroke);
+ void output(long stroke,int code,String message);
  abstract class Stub implements IPenListener{}
 }''')
 stub('dev/penzoom/IPenWatcher','''class IPenWatcher{
@@ -217,7 +218,8 @@ stub('dev/penzoom/IPenWatcher','''class IPenWatcher{
  void start(IPenListener l,int flags,String[] h,String[] t){
   mask=flags;listener=l;held=h;tip=t;l.state(7,"Connected");
  }
- void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius){}
+ static long sentStroke;
+ void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke){sentStroke=stroke;}
 }''')
 stub('rikka/shizuku/Shizuku','''import android.content.*;
 public class Shizuku {

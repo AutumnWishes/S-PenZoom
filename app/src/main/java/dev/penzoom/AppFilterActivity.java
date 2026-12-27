@@ -92,7 +92,7 @@ public final class AppFilterActivity extends Activity {
         list.setClipToPadding(false);
         LinearLayout header=layout(false);
         header.setPadding(dp(4),dp(6),dp(4),dp(12));
-        TextView info=label("Turn off an app to block this gesture there. All other gestures keep their own settings. New apps start on.",14,SUB);
+        TextView info=label("Off means allowed. On means blocked for this gesture only. New apps start off.",14,SUB);
         info.setPadding(0,dp(6),0,dp(8));header.addView(info);
         if(!opt.enabled()||!opt.selected(flag)){
             TextView paused=label(!opt.enabled()?"Pen Zoom is paused. Your filters are saved.":"This gesture is off. Your filter applies when you turn it on.",14,MINT);
@@ -225,21 +225,29 @@ public final class AppFilterActivity extends Activity {
                 row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x35ffffff),new ColorDrawable(CARD),null));
                 row.setPadding(dp(12),dp(10),dp(12),dp(10));
             }
-            SpannableString title=new SpannableString(app.name+"\n"+app.pkg);
-            title.setSpan(new AbsoluteSizeSpan(12,true),app.name.length()+1,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            title.setSpan(new ForegroundColorSpan(SUB),app.name.length()+1,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            row.setText(title);
             row.setTag(app);
             row.setOnCheckedChangeListener(null);
-            row.setChecked(!blocked.contains(app.pkg));
+            row.setChecked(blocked.contains(app.pkg));
+            describe(row,app,row.isChecked());
             row.jumpDrawablesToCurrentState();
-            row.setOnCheckedChangeListener((v,allowed)->{
-                opt.allow(flag,app.pkg,allowed);
+            row.setOnCheckedChangeListener((v,isBlocked)->{
+                describe(v,app,isBlocked);
+                opt.setBlocked(flag,app.pkg,isBlocked);
                 changed();
             });
             bindIcon(row,app);
             return row;
         }
+    }
+    private void describe(CompoundButton row,App app,boolean isBlocked){
+        String status=isBlocked?"Blocked":"Allowed";
+        int start=app.name.length()+1,end=start+status.length();
+        SpannableString title=new SpannableString(app.name+"\n"+status+"  ·  "+app.pkg);
+        title.setSpan(new AbsoluteSizeSpan(12,true),start,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setSpan(new ForegroundColorSpan(isBlocked?0xffffb9ad:MINT),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setSpan(new ForegroundColorSpan(SUB),end,title.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        row.setText(title);
+        row.setStateDescription(status);
     }
     private void setIcon(Switch row,Bitmap bitmap){
         Drawable icon=bitmap==null?shape(0xff38334e,dp(10)):new BitmapDrawable(getResources(),bitmap);

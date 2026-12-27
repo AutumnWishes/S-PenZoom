@@ -2,7 +2,7 @@
 
 Use a Samsung S Pen to pinch-zoom in Android apps with a single drag. The foreground app handles the two simulated fingertip contacts and sets the zoom limits. Pen Zoom draws no dots or banner.
 
-## Gestures in 0.7.1
+## Gestures in 0.7.2
 
 Open **Pen Zoom → Zoom gestures** and turn on any combination. Each switch works independently. Turning both off disconnects the pen helper. The separate **Enable Pen Zoom** switch pauses all gestures without changing your selection. Upgrading keeps both screen gestures and their app filters as you set them. If only the retired button shortcut was enabled, choose a screen gesture to resume zooming.
 
@@ -17,13 +17,15 @@ Pressing the button alone never starts Pen Zoom. Lifting the tip ends the drag. 
 
 ## App filters
 
-Each gesture has an **App filter** button beneath its switch. **On** allows that gesture in the app. **Off** blocks it there. Existing and newly installed apps start allowed. A gesture must also be enabled globally.
+Each gesture has an **App filter** button beneath its switch. Inside that list, **Off** means **Allowed** and **On** means **Blocked**. New apps start with their switches off and can use every globally enabled gesture. Upgrading keeps your saved blocks. Only the direction of the filter switches changes.
 
-For example, to use only **S Pen button + double-tap** in a photo app, enable both gestures globally. Open **App filter** under **Double-tap screen only** and switch off the photo app. Other apps can still use both gestures.
+To require the button in Clash of Clans, enable both gestures globally. In the **Double-tap screen only** app filter, turn Clash of Clans **on** (Blocked). In the **S Pen button + double-tap** filter, leave it **off** (Allowed). Other apps can still use both gestures.
 
-Changes save immediately. Use **Blocked only** to review exceptions, or **Allow all** to reset just that gesture. Turning a gesture off globally keeps its list. You can also turn off an app in both lists to leave its pen input alone. The filters affect Pen Zoom only. Apps may have their own native pen shortcuts.
+Changes save immediately. Use **Blocked only** to review exceptions, or **Allow all** to reset just that gesture. Turning a gesture off globally keeps its list. You can also block an app in both lists to leave its pen input alone. The filters affect Pen Zoom only. Apps may have their own native pen shortcuts.
 
 Search by app name or package name. For apps without a launcher entry, enter the exact package name. Rules follow that package across updates and reinstalls. To try this without switching apps, filter **Pen Zoom** and open **Test live zoom**.
+
+The counters below **Test live zoom** show how many gestures Pen Zoom detected this session and how many received a pinch confirmation from Android. A game can still ignore a pinch Android accepted. The totals reset on reconnect.
 
 The filter follows the foreground task on the phone display. In split screen, focus the intended app first. When a filter is active, switching apps cancels a pending gesture or a drag. If the foreground app cannot be identified, only gestures with exclusions pause until it can be identified again.
 
@@ -57,7 +59,7 @@ For an APK, also set ANDROID_HOME to an Android SDK containing platform 36 and b
 python3 build.py --unsigned
 ```
 
-The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.1-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
+The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.2-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
 
 The original maintainer can use `python3 build.py --update` with PENZOOM_PROJECT set to the external directory containing the original signing files. The builder checks the certificate before and after signing. Keep keys, passwords and local configuration out of the repository.
 

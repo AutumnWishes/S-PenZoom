@@ -45,10 +45,10 @@ final class Options {
     Set<String> blocked(int flag) {
         return new HashSet<>(p.getStringSet(key(flag),Collections.emptySet()));
     }
-    void allow(int flag,String name,boolean allowed) {
+    void setBlocked(int flag,String name,boolean isBlocked) {
         if(name==null || name.isEmpty())throw new IllegalArgumentException("Missing package name.");
         Set<String> blocked=blocked(flag);
-        if(!(allowed?blocked.remove(name):blocked.add(name)))return;
+        if(!(isBlocked?blocked.add(name):blocked.remove(name)))return;
         if(blocked.isEmpty())allowAll(flag);
         else p.edit().putStringSet(key(flag),blocked).apply();
     }

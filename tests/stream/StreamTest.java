@@ -8,7 +8,7 @@ import static android.os.SystemClock.uptimeMillis;
 import static android.view.MotionEvent.*;
 import static dev.penzoom.Pinch.*;
 
-interface IPenListener { void state(int code, String message) throws RemoteException; }
+interface IPenListener { void output(long stroke, int code, String message) throws RemoteException; }
 
 /** Production geometry and stream generator with a recording input service and a manual clock. */
 public final class StreamTest {
@@ -16,6 +16,7 @@ public final class StreamTest {
     private static final InputManagerGlobal sink=InputManagerGlobal.getInstance();
     private static final int W=800, H=1200;
     private static int errors,acknowledged,lost;
+    private static long stroke=1,lastLost;
     private static boolean allowBegin;
     private static LiveOutput output;
 
@@ -25,7 +26,10 @@ public final class StreamTest {
         return p;
     }
     private static void emit(Pinch p,int phase,float r) {
-        output.submit(phase,uptimeMillis(),p.cx,p.cy,p.vertical,p.firstPositive,r);
+        emit(p,phase,r,stroke);
+    }
+    private static void emit(Pinch p,int phase,float r,long id) {
+        output.submit(phase,uptimeMillis(),p.cx,p.cy,p.vertical,p.firstPositive,r,id);
     }
     private static boolean send(int phase,Pinch p) {
         emit(p,phase,p.radius);
@@ -35,7 +39,9 @@ public final class StreamTest {
     private static void validate(MotionEvent e,long start,long last) {
         int a=e.action;
         assert e.down==start && e.time>=last && e.recycled && e.source==0x1002;
-        assert e.points.length==(a==ACTION_DOWN || a==ACTION_UP ? 1 : 2);
+        if(a==ACTION_CANCEL)assert e.points.length==1 || e.points.length==2;
+        else assert e.points.length==(a==ACTION_DOWN || a==ACTION_UP ? 1 : 2);
+        if(a==SECOND_UP || a==ACTION_UP || a==ACTION_CANCEL)assert e.injectionMode==1;
         for(int j=0;j<e.points.length;j++) {
             Point pt=e.points[j];
             assert pt.id()==j && pt.tool()==TOOL_TYPE_FINGER;
@@ -181,6 +187,53 @@ public final class StreamTest {
         }
     }
 
+    private static void delayedStroke() {
+        Pinch p=create(400,600,false);
+        int before=acknowledged,priorLost=lost;
+        long old=stroke;
+        // This stroke is valid at submission. The worker sees it only after
+        // a new double tap in the same app, within the frame age limit.
+        Handler.pause();
+        emit(p,BEGIN,p.min);emit(p,MOVE,120);emit(p,END,120);
+        Handler.advance(165);
+        stroke++;
+        Handler.resume();
+        stream();
+        assert lastLost==old && lost==priorLost+1 && errors==0 && acknowledged==before;
+        emit(p,BEGIN,p.min);
+        // Even an old BEGIN delivered after a fresh BEGIN must not cancel
+        // or take ownership of the newly dispatched finger pair.
+        emit(p,BEGIN,p.min,old);
+        assert lastLost==old && lost==priorLost+2;
+        emit(p,MOVE,130,old);emit(p,END,130,old);emit(p,CANCEL,0,old);
+        assert sink.frames.size()==2 && acknowledged==before;
+        emit(p,MOVE,120);emit(p,END,120);
+        stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP);
+        assert errors==0 && acknowledged==before+1 && lost==priorLost+2;
+    }
+
+    private static void rejectedLift() {
+        Pinch p=create(400,600,false);
+        for(int rejected:new int[]{SECOND_UP,ACTION_UP}){
+            int before=acknowledged,failures=errors;
+            stroke++;
+            sink.rejectAction=rejected;
+            emit(p,BEGIN,p.min);emit(p,MOVE,120);emit(p,END,120);
+            MotionEvent cancel=sink.frames.get(sink.frames.size()-1);
+            assert cancel.action==ACTION_CANCEL && cancel.points.length==(rejected==SECOND_UP?2:1);
+            if(rejected==SECOND_UP)stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_CANCEL);
+            else stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP,ACTION_CANCEL);
+            assert errors==failures+1 && acknowledged==before+1;
+            // The same worker must accept a fresh stroke without a restart.
+            sink.rejectAction=-1;
+            stroke++;
+            emit(p,BEGIN,p.min);emit(p,MOVE,120);emit(p,END,120);
+            Handler.advance(1400);
+            stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP);
+            assert errors==failures+1 && acknowledged==before+2;
+        }
+    }
+
     private static void workerFailures() {
         Pinch p=create(400,600,false);
         int before=acknowledged;
@@ -210,17 +263,25 @@ public final class StreamTest {
         stream(ACTION_DOWN,SECOND_DOWN,ACTION_CANCEL);
         assert errors==5;
         emit(p,BEGIN,p.min);
-        output.submit(MOVE,uptimeMillis()-500,p.cx,p.cy,p.vertical,p.firstPositive,p.min);
-        stream(ACTION_DOWN,SECOND_DOWN,ACTION_CANCEL);
-        assert errors==6;
-        emit(p,BEGIN,p.min);output.close();emit(p,BEGIN,p.min);Handler.advance(2000);
+        output.submit(MOVE,uptimeMillis()-500,p.cx,p.cy,p.vertical,p.firstPositive,p.min,stroke);
         stream(ACTION_DOWN,SECOND_DOWN,ACTION_CANCEL);
         assert errors==6 && acknowledged==before;
     }
 
+    private static void closeDuringStroke() {
+        Pinch p=create(400,600,false);
+        stroke++;
+        int failures=errors,before=acknowledged;
+        emit(p,BEGIN,p.min);output.close();emit(p,BEGIN,p.min);Handler.advance(2000);
+        stream(ACTION_DOWN,SECOND_DOWN,ACTION_CANCEL);
+        assert errors==failures && acknowledged==before;
+    }
+
     public static void main(String[] args) throws Exception {
-        output=new LiveOutput((code,msg)->{
+        output=new LiveOutput((id,code,msg)->{
+            if(code!=PenFilter.LOST)assert id==stroke;
             if(code==PenFilter.LOST){
+                lastLost=id;
                 lost++;
             }else if(code==18){
                 MotionEvent move=sink.frames.get(sink.frames.size()-1);
@@ -230,13 +291,13 @@ public final class StreamTest {
                 assert code==9 && !msg.isBlank();
                 errors++;
             }
-        },()->allowBegin);
+        },id->allowBegin && id==stroke);
         Pinch blocked=create(400,600,false);
         emit(blocked,BEGIN,blocked.min);
         emit(blocked,MOVE,blocked.min);
         emit(blocked,END,blocked.min);
         stream();
-        assert lost==1 && errors==0 && acknowledged==0;
+        assert lost==1 && lastLost==stroke && errors==0 && acknowledged==0;
         allowBegin=true;
         for(boolean reverse:new boolean[]{false,true}) {
             drag(400,600,true,false,reverse);
@@ -247,7 +308,10 @@ public final class StreamTest {
         pauseAndResume(false);
         pauseAndResume(true);
         butterfly();
+        delayedStroke();
         workerFailures();
-        System.out.println("JVM stream checks passed (worker to butterfly, axis lock, verified first move, multi-span drag, reversal, 70-second pause, worker errors).");
+        rejectedLift();
+        closeDuringStroke();
+        System.out.println("JVM stream checks passed (butterfly, axis lock, verified move and lift, multi-span drag, reversal, 70-second pause, stale frames, recovery).");
     }
 }

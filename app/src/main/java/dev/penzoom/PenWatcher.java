@@ -44,9 +44,9 @@ public final class PenWatcher extends IPenWatcher.Stub {
         }
     }
 
-    @Override public synchronized void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius) {
+    @Override public synchronized void pinch(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke) {
         if(!closed && output!=null && owner==android.os.Binder.getCallingUid())
-            output.submit(phase,sent,cx,cy,vertical,firstPositive,radius);
+            output.submit(phase,sent,cx,cy,vertical,firstPositive,radius,stroke);
     }
 
     @Override public synchronized void destroy() {
@@ -67,9 +67,9 @@ public final class PenWatcher extends IPenWatcher.Stub {
         private volatile PenFrames detector;
         private final ForegroundApp outputFocus=new ForegroundApp();
 
-        boolean canBegin(){
+        boolean canBegin(long stroke){
             PenFrames f=detector;
-            return !stopped && f!=null && f.canBegin(outputFocus);
+            return !stopped && f!=null && f.canBegin(stroke,outputFocus);
         }
         private volatile Process discovery;
 
@@ -213,7 +213,7 @@ public final class PenWatcher extends IPenWatcher.Stub {
                         int change=frames.event(type,code,bytes.getInt(pos+4),android.os.SystemClock.uptimeMillis());
                         if(stopped) break;
                         if(change!=0) listener.state(change,"");
-                        if(frames.kind!=0) listener.point(frames.kind,frames.x,frames.y,frames.time);
+                        if(frames.kind!=0) listener.point(frames.kind,frames.x,frames.y,frames.time,frames.sequence);
                     }
                 } finally {
                     Arrays.fill(scratch, (byte) 0);

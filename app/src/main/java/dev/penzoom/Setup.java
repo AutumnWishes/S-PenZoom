@@ -1,6 +1,7 @@
 package dev.penzoom;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
@@ -18,6 +19,7 @@ public final class Setup extends Activity {
     private final Handler h=new Handler(Looper.getMainLooper());
     private TextView status,penInfo,connection,history,instruction;
     private Button access,authorize,test;
+    private AlertDialog developerDialog;
     private final android.util.SparseArray<Button> filters=new android.util.SparseArray<>();
 
     private Options opt;
@@ -135,6 +137,23 @@ public final class Setup extends Activity {
             }
         });
     }
+    private void developerSettings(){
+        if(developerDialog!=null)return;
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout panel=stack();
+        panel.setPadding(dp(22),dp(20),dp(22),dp(20));
+        scroll.addView(panel);
+        text(panel,"Developer settings",20,TEXT,0,true);
+        toggle(panel,"Show pinch circles",opt.showPinchGuide(),(sw,on)->opt.showPinchGuide(on));
+        text(panel,"Two purple circles show where Pen Zoom places the simulated fingers. They move apart to zoom in and together to zoom out.",14,SUB,6,false);
+        text(panel,"On long drags, the circles reset when Pen Zoom starts another pinch.",14,SUB,10,false);
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(scroll).create();
+        action(panel,"Done",true,v->dialog.dismiss());
+        dialog.getWindow().setBackgroundDrawable(shape(CARD,dp(22)));
+        dialog.setOnDismissListener(v->developerDialog=null);
+        developerDialog=dialog;
+        dialog.show();
+    }
     static void safeArea(View v){
         v.setOnApplyWindowInsetsListener((view,insets)->{
             Insets pad=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -171,6 +190,7 @@ public final class Setup extends Activity {
         text(tune,"Zoom settings",20,TEXT,0,true);
         slider(tune,"Sensitivity","%",50,200,5,opt.sense(),opt::sense);
         toggle(tune,"Reverse direction",opt.reverse(),(v,on)->{opt.reverse(on);refresh();});
+        action(tune,"Developer settings",false,v->developerSettings());
         LinearLayout notes=group(main);
         text(notes,"Samsung shortcuts",19,TEXT,0,true);
         text(notes,"If Air command or Samsung Notes opens when you hold the button, use Double-tap screen only. You can keep your Samsung shortcuts enabled.",14,SUB,7,false);
@@ -178,8 +198,13 @@ public final class Setup extends Activity {
         text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
         text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
         text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.2",13,SUB,20,false);
+        text(main,"Pen Zoom    /    0.7.3",13,SUB,20,false);
         setContentView(scroll);refresh();
+        if(state!=null && state.getBoolean("developerOpen"))developerSettings();
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        state.putBoolean("developerOpen",developerDialog!=null && developerDialog.isShowing());
     }
     private void gestureChanged(){
         if(ZoomService.current!=null)ZoomService.current.reconnect();
@@ -216,5 +241,9 @@ public final class Setup extends Activity {
     }
     @Override protected void onResume(){super.onResume();refreshFilters();active=true;h.post(tick);}
     @Override protected void onPause(){active=false;h.removeCallbacks(tick);super.onPause();}
-    @Override protected void onDestroy(){Shizuku.removeRequestPermissionResultListener(result);super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(developerDialog!=null)developerDialog.dismiss();
+        Shizuku.removeRequestPermissionResultListener(result);
+        super.onDestroy();
+    }
 }

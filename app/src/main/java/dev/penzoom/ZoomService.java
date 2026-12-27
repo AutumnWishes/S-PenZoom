@@ -17,8 +17,8 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Toast;
 
-/** The physical pen drives zoom. The only temporary window is the small
- * transparent input target for the next pen contact. It draws nothing. */
+/** Only the small transparent pen target accepts input. The optional
+ * pinch guide is a separate, non-interactive window. */
 public final class ZoomService extends AccessibilityService {
     static ZoomService current;
     private final Handler h=new Handler(Looper.getMainLooper());
@@ -28,6 +28,7 @@ public final class ZoomService extends AccessibilityService {
     private Context overlayContext;
     private Pinch pinch;
     private View pad;
+    private PinchGuide guide;
     private int pendingTrigger;
     // Setup-only session totals distinguish a missed double tap from
     // Android accepting input that an app did not act on. Never persisted.
@@ -289,8 +290,35 @@ public final class ZoomService extends AccessibilityService {
         if(!online() || (!pinch.open() && !safe()) || !pinch.flush(bridge)){
             stop(true);return;
         }
+        if(!sent && opt.showPinchGuide())showGuide();
+        if(guide!=null)guide.invalidate();
         sent=true;
         if(!accepted)last="Waiting for Android to accept the pinch.";
+    }
+    private void showGuide(){
+        // One stationary strip spans both fingers' travel. Only its pixels
+        // change during a drag, so it never needs an input region or relayout.
+        try{
+            float d=overlayContext.getResources().getDisplayMetrics().density;
+            int edge=(int)Math.ceil(11*d),span=(int)Math.ceil(pinch.max);
+            int halfW=edge+(pinch.vertical?0:span),halfH=edge+(pinch.vertical?span:0);
+            int left=Math.round(pinch.cx)-halfW,top=Math.round(pinch.cy)-halfH;
+            WindowManager.LayoutParams lp=layout(2*halfW,2*halfH);
+            lp.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            lp.x=left-displayBounds.left;
+            lp.y=top-displayBounds.top;
+            lp.setTitle("Pen Zoom pinch circles");
+            guide=new PinchGuide(overlayContext,pinch,left,top,d);
+            wm.addView(guide,lp);
+        }catch(RuntimeException ex){
+            // Never cancel or retry a pinch just because the guide is unavailable.
+            removeGuide();
+        }
+    }
+    private void removeGuide(){
+        if(guide==null)return;
+        PinchGuide old=guide;guide=null;
+        try{wm.removeViewImmediate(old);}catch(RuntimeException ignored){}
     }
     void stop(boolean abort){
         h.removeCallbacks(expire);
@@ -303,6 +331,7 @@ public final class ZoomService extends AccessibilityService {
                     !sent?"Lifted before the pinch started.":accepted?"Android accepted the pinch.":
                     "No pinch confirmation from Android.";
         }
+        removeGuide();
         if(watching)penStatus="S Pen ready";
         removePad();
     }

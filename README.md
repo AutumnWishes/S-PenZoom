@@ -1,8 +1,8 @@
 # Pen Zoom
 
-Use a Samsung S Pen to pinch-zoom in Android apps with a single drag. The foreground app handles the two simulated fingertip contacts and sets the zoom limits. Pen Zoom draws no dots or banner.
+Use a Samsung S Pen to pinch-zoom in Android apps with a single drag. The foreground app handles the two simulated fingertip contacts and sets the zoom limits. The pinch circles are off by default.
 
-## Gestures in 0.7.2
+## Gestures in 0.7.3
 
 Open **Pen Zoom → Zoom gestures** and turn on any combination. Each switch works independently. Turning both off disconnects the pen helper. The separate **Enable Pen Zoom** switch pauses all gestures without changing your selection. Upgrading keeps both screen gestures and their app filters as you set them. If only the retired button shortcut was enabled, choose a screen gesture to resume zooming.
 
@@ -15,9 +15,15 @@ Pressing the button alone never starts Pen Zoom. Lifting the tip ends the drag. 
 
 **Drag right or up to zoom in. Drag left or down to zoom out.** The first clear movement locks the axis until lift. If you start horizontally, a purely vertical movement has no effect. Reverse on the locked axis to undo zoom. Pause by holding still. To change axes, lift and start a new gesture. **Reverse direction** swaps both axes.
 
+## Developer settings
+
+In **Zoom settings → Developer settings**, turn on **Show pinch circles** to see the two simulated fingers in any app during a Pen Zoom drag. The purple circles move apart to zoom in and together to zoom out. They stay still when you pause and disappear when you lift. The guide cannot take taps or focus and has no banner. It shows the positions Pen Zoom requests. The receiving app decides whether to zoom.
+
+On long drags the circles can jump back to their starting distance as Pen Zoom begins another pinch. Between pairs in the same drag, Pen Zoom leaves both fingers up for at least 35 ms so apps that sample touches once per frame have a chance to see the release. This adds no wait to the first pinch.
+
 ## App filters
 
-Each gesture has an **App filter** button beneath its switch. Inside that list, **Off** means **Allowed** and **On** means **Blocked**. New apps start with their switches off and can use every globally enabled gesture. Upgrading keeps your saved blocks. Only the direction of the filter switches changes.
+Each gesture has an **App filter** button beneath its switch. Inside that list, **Off** means **Allowed** and **On** means **Blocked**. New apps start with their switches off and can use every globally enabled gesture. Upgrading keeps your saved blocks.
 
 To require the button in Clash of Clans, enable both gestures globally. In the **Double-tap screen only** app filter, turn Clash of Clans **on** (Blocked). In the **S Pen button + double-tap** filter, leave it **off** (Allowed). Other apps can still use both gestures.
 
@@ -51,7 +57,7 @@ Use Python 3 and a JDK such as 17 or 21. Run the following from the repository r
 sh tests/run.sh
 ```
 
-The host tests simulate pen reports, Android input dispatch, gesture settings, all 32 combinations of global switches, per-app switches and gesture attempts, app changes, trigger overlap, timeouts, axis locking, pauses, reversals and the butterfly test. A real device is required to verify Samsung shortcuts and delivery to a particular app.
+The host tests simulate pen reports, Android input dispatch, gesture settings, all 32 combinations of global switches, per-app switches and gesture attempts, app changes, trigger overlap, timeouts, axis locking, pauses, reversals, pinch restarts, the optional guide and the butterfly test. A real device is required to verify Samsung shortcuts and delivery to a particular app.
 
 For an APK, also set ANDROID_HOME to an Android SDK containing platform 36 and build tools 36.1.0.
 
@@ -59,7 +65,7 @@ For an APK, also set ANDROID_HOME to an Android SDK containing platform 36 and b
 python3 build.py --unsigned
 ```
 
-The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.2-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
+The builder uses cached or SHA-256-checked Shizuku 13.1.5 dependencies from Maven Central. It produces `build/PenZoom-0.7.3-unsigned.apk`. Sign it with your own Android signing key before installing. Updates to an existing installation must match that installation’s signing certificate.
 
 The original maintainer can use `python3 build.py --update` with PENZOOM_PROJECT set to the external directory containing the original signing files. The builder checks the certificate before and after signing. Keep keys, passwords and local configuration out of the repository.
 

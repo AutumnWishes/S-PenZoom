@@ -58,6 +58,8 @@ final class Options {
         return new AppRules(blockedArray(Gestures.HELD),blockedArray(Gestures.TIP));
     }
     int triggers(String name) {return rules().allowed(triggers(),name);}
+    boolean showPinchGuide() { return p.getBoolean("showPinchGuide",false); }
+    void showPinchGuide(boolean v) { p.edit().putBoolean("showPinchGuide",v).apply(); }
     boolean reverse() { return p.getBoolean("reverse",false); }
     void reverse(boolean v) { p.edit().putBoolean("reverse",v).apply(); }
     int sense() { return Math.max(50,Math.min(200,p.getInt("sense",100))); }

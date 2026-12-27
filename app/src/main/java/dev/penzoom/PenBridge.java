@@ -58,7 +58,7 @@ final class PenBridge implements Pinch.Sink {
         this.points=points;
         this.hooks=hooks;
         args=new Shizuku.UserServiceArgs(new ComponentName(c,PenWatcher.class))
-            .daemon(false).debuggable(false).processNameSuffix("pen").version(11);
+            .daemon(false).debuggable(false).processNameSuffix("pen").version(12);
         Shizuku.addBinderReceivedListener(received);
         Shizuku.addBinderDeadListener(died);
     }

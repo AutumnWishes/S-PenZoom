@@ -84,15 +84,25 @@ stub('android/hardware/display/DisplayManager','public class DisplayManager {pub
 stub('android/view/WindowManager','''
 public class WindowManager{
  public static Object current; public static int flags,type,width,height;
- public static View pad;
- public static LayoutParams landing;
+ public static View pad,guide;
+ public static LayoutParams landing,guideLayout;
+ public static boolean rejectGuide;
  public WindowMetrics getCurrentWindowMetrics(){return new WindowMetrics();}
  public void addView(Object v,LayoutParams lp){
-  if(lp.width>0){if(pad!=null)throw new AssertionError("two input windows");pad=(View)v;landing=lp;return;}
-  throw new AssertionError("unexpected display overlay");
+  if(lp.width<=0 || lp.height<=0 || Math.min(lp.width,lp.height)>=250)
+   throw new AssertionError("unexpected display overlay");
+  if((lp.flags&LayoutParams.FLAG_NOT_TOUCHABLE)!=0){
+   if(guide!=null || pad==null || pad.surface.accepts)throw new AssertionError("unexpected guide");
+   if(rejectGuide)throw new SecurityException("guide window denied");
+   guide=(View)v;guideLayout=lp;return;
+  }
+  if(pad!=null)throw new AssertionError("two input windows");
+  pad=(View)v;landing=lp;
  }
  public void removeViewImmediate(Object v){
+  if(v==guide){guide=null;guideLayout=null;return;}
   if(v==pad){pad=null;landing=null;return;}
+  if(rejectGuide)throw new IllegalArgumentException("window not attached");
   if(current!=v)throw new AssertionError("unexpected removal");current=null;
  }
  public static class LayoutParams {
@@ -101,7 +111,12 @@ public class WindowManager{
  public LayoutParams(int w,int h,int type,int flags,int fmt){WindowManager.type=type;WindowManager.flags=this.flags=flags;WindowManager.width=width=w;WindowManager.height=height=h;} public void setFitInsetsTypes(int i){} public void setTitle(String s){}
  }
 }''')
-stub('android/view/WindowMetrics','public class WindowMetrics {public android.graphics.Rect getBounds(){return new android.graphics.Rect(0,0,1440,3120);} public WindowInsets getWindowInsets(){return new WindowInsets();}}')
+stub('android/view/WindowMetrics','''public class WindowMetrics {
+ public android.graphics.Rect getBounds(){
+  return Display.rotation%2==0?new android.graphics.Rect(0,0,1440,3120):new android.graphics.Rect(0,0,3120,1440);
+ }
+ public WindowInsets getWindowInsets(){return new WindowInsets();}
+}''')
 stub('android/view/WindowInsets','public class WindowInsets {public android.graphics.Insets getInsetsIgnoringVisibility(int i){return new android.graphics.Insets();}public static class Type{public static int systemBars(){return 1;}public static int displayCutout(){return 2;}}}')
 stub('android/view/InputDevice','public class InputDevice{public static final int SOURCE_STYLUS=0x4002;}')
 stub('android/view/Gravity','public class Gravity{public static final int TOP=1, START=2,LEFT=4;}')
@@ -124,6 +139,20 @@ stub('android/graphics/Rect','''public class Rect{
  public boolean contains(int x,int y){return x>=left&&x<right&&y>=top&&y<bottom;}
 }''')
 stub('android/graphics/Insets','public class Insets {public int left=0,top=110,right=0,bottom=80;}')
+stub('android/graphics/Paint','''public class Paint {
+ public static final int ANTI_ALIAS_FLAG=1;
+ int color;
+ public Paint(int flags){}
+ public void setColor(int color){this.color=color;}
+}''')
+stub('android/graphics/Canvas','''public class Canvas {
+ public record Center(float x,float y){}
+ public final java.util.Map<Center,Integer> centers=new java.util.HashMap<>();
+ public void drawCircle(float x,float y,float r,Paint paint){
+  if(!(r>0))throw new AssertionError("invisible marker");
+  centers.put(new Center(x,y),paint.color);
+ }
+}''')
 stub('android/graphics/PixelFormat','public class PixelFormat{public static final int TRANSLUCENT=-3;}')
 stub('android/graphics/Region','public class Region {public Region(){} public Region(int l,int t,int r,int b){} public Region(Rect r){}}')
 stub('android/widget/Toast','public class Toast {public static final int LENGTH_SHORT=0; public static Toast makeText(android.content.Context c,String s,int n){return new Toast();}public void show(){}}')
@@ -136,6 +165,8 @@ class PenBridge implements Pinch.Sink{
  static Points points;
  static List<Integer> phases=new ArrayList<>();
  static List<Float> radii=new ArrayList<>();
+ static float cx,cy;
+ static boolean vertical;
  static boolean ready=true;
  PenBridge(android.content.Context c,Hooks h){events=h;}
  PenBridge(android.content.Context c,Hooks h,Points p){events=h;points=p;}
@@ -148,6 +179,7 @@ class PenBridge implements Pinch.Sink{
  }
  public boolean send(int phase,Pinch p){
   if(phase==Pinch.BEGIN||phase==Pinch.MOVE){
+   cx=p.cx;cy=p.cy;vertical=p.vertical;
    android.view.View pad=android.view.WindowManager.pad;
    if(pad==null || pad.surface.accepts || android.view.WindowManager.current!=null)
      throw new AssertionError("pinch sent before separating the input windows");
@@ -169,7 +201,14 @@ public class View {
  public android.content.Context getContext(){return context;}
  public int getWidth(){return 1440;}
  public int getHeight(){return 3120;}
- public void invalidate(){}
+ private boolean dirty=true;
+ private android.graphics.Canvas canvas;
+ protected void onDraw(android.graphics.Canvas c){}
+ public android.graphics.Canvas drawFrame(){
+  if(dirty){dirty=false;canvas=new android.graphics.Canvas();onDraw(canvas);}
+  return canvas;
+ }
+ public void invalidate(){dirty=true;}
  public void setImportantForAccessibility(int i){}
 }''')
 stub('android/content/ComponentName','''public class ComponentName {

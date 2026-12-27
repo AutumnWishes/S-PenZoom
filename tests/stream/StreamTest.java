@@ -187,6 +187,55 @@ public final class StreamTest {
         }
     }
 
+    // An app sampling contact state once per frame needs a chance to see
+    // both fingers up before a long drag restarts at the opposite span.
+    private static void restartGap(){
+        Pinch p=create(400,600,false);
+        stroke++;
+        long start=uptimeMillis();
+        assert p.move(400,850) && p.flush(StreamTest::send);
+        assert sink.frames.get(0).time==start;
+        long lift=-1;
+        int restarts=0;
+        for(MotionEvent e:sink.frames){
+            if(e.action==ACTION_UP)lift=e.time;
+            if(e.action==ACTION_DOWN && lift>=0){
+                assert e.time-lift>=34 && e.time-lift<=35 : "Missing gap between pinch pairs";
+                restarts++;
+            }
+        }
+        assert restarts>0 && p.open();
+        p.finish(StreamTest::send,false);
+        sink.frames.clear();
+
+        // A fresh physical stroke starts immediately. If the tip lifts in
+        // the restart gap, its queued BEGIN must not send a new DOWN.
+        stroke++;
+        long now=uptimeMillis();
+        emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
+        assert uptimeMillis()==now;
+        stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP);
+        int priorLost=lost;
+        new Handler(null).postDelayed(()->allowBegin=false,5);
+        emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
+        stream();
+        assert lost==priorLost+1 && lastLost==stroke && errors==0;
+        allowBegin=true;
+        stroke++;
+        emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
+        now=uptimeMillis();
+        Handler.advance(12);
+        emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
+        assert uptimeMillis()-now==35 : "Wait only for the remainder of the gap";
+        Handler.advance(40);
+        now=uptimeMillis();
+        emit(p,BEGIN,p.max);emit(p,MOVE,p.min);emit(p,END,p.min);
+        assert uptimeMillis()==now : "Already idle between pairs";
+        stream(ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP,
+                ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP,
+                ACTION_DOWN,SECOND_DOWN,ACTION_MOVE,SECOND_UP,ACTION_UP);
+    }
+
     private static void delayedStroke() {
         Pinch p=create(400,600,false);
         int before=acknowledged,priorLost=lost;
@@ -308,10 +357,11 @@ public final class StreamTest {
         pauseAndResume(false);
         pauseAndResume(true);
         butterfly();
+        restartGap();
         delayedStroke();
         workerFailures();
         rejectedLift();
         closeDuringStroke();
-        System.out.println("JVM stream checks passed (butterfly, axis lock, verified move and lift, multi-span drag, reversal, 70-second pause, stale frames, recovery).");
+        System.out.println("JVM stream checks passed (butterfly, axis lock, verified move and lift, multi-span drag, restart gap, reversal, 70-second pause, stale frames, recovery).");
     }
 }

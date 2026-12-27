@@ -42,7 +42,7 @@ public final class ServiceTest {
         frame(1,PEN,1,3,0,3665,3,1,7940);
     }
     static void off(){
-        check(WindowManager.current==null && WindowManager.pad==null && !service.strokeActive());
+        check(WindowManager.current==null && WindowManager.pad==null && WindowManager.guide==null && !service.strokeActive());
         check(service.getServiceInfo().getMotionEventSources()==0);
         check(service.launches==0);
     }
@@ -56,13 +56,15 @@ public final class ServiceTest {
         check(WindowManager.pad!=null && WindowManager.pad.surface.accepts);
         WindowManager.LayoutParams lp=WindowManager.landing;
         check(lp.width<250 && lp.height<250 && lp.width>0 && lp.height>0);
-        check(lp.x<720 && lp.x+lp.width>720 && lp.y<1560 && lp.y+lp.height>1560);
+        android.graphics.Rect bounds=new WindowMetrics().getBounds();
+        int x=bounds.width()/2,y=bounds.height()/2;
+        check(lp.x<x && lp.x+lp.width>x && lp.y<y && lp.y+lp.height>y);
         check((lp.flags&WindowManager.LayoutParams.FLAG_SPLIT_TOUCH)!=0);
         check((lp.flags&WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)!=0);
         check((lp.flags&WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)==0);
     }
     static void silent(){
-        check(WindowManager.current==null && service.strokeActive());
+        check(WindowManager.current==null && WindowManager.guide==null && service.strokeActive());
         check(service.getServiceInfo().getMotionEventSources()==0);
         check(WindowManager.type==WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
         check(WindowManager.pad!=null && !WindowManager.pad.surface.accepts);
@@ -109,6 +111,54 @@ public final class ServiceTest {
         advance(60);off();check(phases.isEmpty() && service.last.contains("separate"));
     }
     static void move(int y){advance(12);frame(3,1,y);}
+    // Compare both rendered centers with the most recent input sent to the
+    // worker. Several concentric paint layers still count as a single marker.
+    private static float checkGuide(){
+        WindowManager.LayoutParams lp=WindowManager.guideLayout;
+        check(WindowManager.guide!=null && lp!=null && !WindowManager.pad.surface.accepts);
+        int passive=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        check((lp.flags&passive)==passive && Math.min(lp.width,lp.height)<100);
+        var centers=WindowManager.guide.drawFrame().centers;
+        check(centers.size()==2 && centers.values().stream().allMatch(color->color==0xff8542df));
+        float radius=radii.get(radii.size()-1);
+        for(int sign:new int[]{-1,1}){
+            float x=cx+(vertical?0:sign*radius),y=cy+(vertical?sign*radius:0);
+            check(centers.keySet().stream().anyMatch(p->Math.abs(lp.x+p.x()-x)<1 && Math.abs(lp.y+p.y()-y)<1));
+        }
+        return radius;
+    }
+    private static void pinchCircles(){
+        boot();check(!opt.showPinchGuide());begin();move(6550);silent();frame(1,TIP,0);off();
+        for(int rotation:new int[]{0,1}){
+            Display.rotation=rotation;
+            boot(Gestures.ALL);setAllowed(GAME,Gestures.HELD);applyFilters(GAME);
+            opt.showPinchGuide(true);opt.reverse(rotation==1);
+            check(new Options(service).showPinchGuide());
+            // A blocked plain double tap never starts the guide.
+            tap();advance(60);tap();off();check(phases.isEmpty());
+            begin();move(6900);
+            check(vertical==(rotation==0));
+            float initial=checkGuide();
+            View guide=WindowManager.guide;
+            move(6200);check(checkGuide()>initial);
+            move(7300);check(checkGuide()<initial && guide==WindowManager.guide);
+            move(3100);check(count(BEGIN)>1 && guide==WindowManager.guide);checkGuide();
+            if(rotation==0)frame(1,TIP,0);
+            else service.onInterrupt();
+            off();
+        }
+        Display.rotation=0;
+        // A rejected visual window must leave the ongoing pinch operational.
+        boot(false);opt.showPinchGuide(true);begin();
+        WindowManager.rejectGuide=true;
+        try{
+            move(6900);double before=zoom();move(6200);
+            check(before>1 && zoom()>before && WindowManager.guide==null);
+            frame(1,TIP,0);off();
+        }finally{WindowManager.rejectGuide=false;}
+        opt.showPinchGuide(false);check(!new Options(service).showPinchGuide());
+        phases.clear();radii.clear();moveTo(3665,7940);begin();move(6900);silent();frame(1,TIP,0);off();
+    }
     static long count(int phase){return phases.stream().filter(x->x==phase).count();}
     static double zoom(){
         double level=1;float previous=-1;
@@ -468,7 +518,7 @@ public final class ServiceTest {
     }
     public static void main(String[] args){
         settings();legacySettings();buttonAlone();appSettings();appCombinations();
-        repeatFilteredGestures();intermittentForeground();appChanges();
+        repeatFilteredGestures();intermittentForeground();appChanges();pinchCircles();
         for(boolean button:new boolean[]{true,false})
             for(boolean reverse:new boolean[]{true,false})axisLock(button,reverse);
         screenOnly();
@@ -496,6 +546,6 @@ public final class ServiceTest {
         boot();frame(1,TIP,1);frame(1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         boot();frame(1,TIP,1,1,BUTTON,1);advance(60);frame(1,TIP,0);frame(1,TIP,1);move(6200);off();
         service.onDestroy();
-        System.out.println("Global and per-app gestures, app switches, axis lock and invisible contact passed "+checks+" checks.");
+        System.out.println("Global and per-app gestures, app switches, axis lock and pinch circles passed "+checks+" checks.");
     }
 }

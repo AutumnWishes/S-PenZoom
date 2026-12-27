@@ -17,7 +17,9 @@ final class LiveOutput {
     private final Method inject;
     private final HandlerThread thread=new HandlerThread("Pinch");
     private final Handler h;
-    private long down,ownerStroke;
+    // Allow one contact-free frame even when an app samples at 30 Hz.
+    private static final int RESTART_GAP_MS=35;
+    private long down,ownerStroke,restartAfter;
     private int count;
     private float x,y,r,base;
     private boolean axis,positive,firstMove;
@@ -73,7 +75,17 @@ final class LiveOutput {
         count=0;
     }
     void submit(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke) {
-        if(!closed) h.post(()->frame(phase,sent,cx,cy,vertical,firstPositive,radius,stroke));
+        if(!closed) h.post(()->{
+            // A frame-based recipient can otherwise mistake resetting the
+            // finger span for motion in the opposite direction. Wait only
+            // on this output thread, with both fingers up and no lock held.
+            if(phase==Pinch.BEGIN && stroke==ownerStroke){
+                long gap=restartAfter-SystemClock.uptimeMillis();
+                if(gap>0)SystemClock.sleep(gap);
+            }
+            // frame checks closure, the physical tip and focus after the gap.
+            frame(phase,sent,cx,cy,vertical,firstPositive,radius,stroke);
+        });
     }
     private synchronized void frame(int phase,long sent,float cx,float cy,boolean vertical,boolean firstPositive,float radius,long stroke){
         if(closed || stroke<=0)return;
@@ -86,6 +98,7 @@ final class LiveOutput {
             }
             abort();
             ownerStroke=stroke;
+            restartAfter=0;
         }else if(stroke!=ownerStroke)return;
         long now=SystemClock.uptimeMillis();
         if(phase==Pinch.CANCEL) {abort();return;}
@@ -125,6 +138,7 @@ final class LiveOutput {
                 count=1;
                 event(MotionEvent.ACTION_UP,1,true);
                 count=0;
+                restartAfter=SystemClock.uptimeMillis()+RESTART_GAP_MS;
             }
             h.removeCallbacks(expired);
             if(count>0) h.postDelayed(expired,1300);

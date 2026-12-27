@@ -10,7 +10,7 @@ cd "$out"
 python3 "$suite/stubs.py"
 mkdir classes
 find stub -name '*.java' -print > stubs
-javac -d classes -proc:none --release 17 @stubs "$src/ZoomService.java" "$src/Pinch.java" \
+javac -d classes -proc:none --release 17 @stubs "$src/ZoomService.java" "$src/Pinch.java" "$src/PinchGuide.java" \
     "$src/PenFrames.java" "$src/TipTracker.java" "$src/Gestures.java" "$src/AppRules.java" "$src/PenFilter.java" "$src/Options.java" "$suite/ServiceTest.java"
 java -ea -cp classes dev.penzoom.ServiceTest
 mkdir bridge

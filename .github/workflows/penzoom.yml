@@ -2,7 +2,7 @@ name: Pen Zoom
 
 on:
   push:
-    branches: [main, 'publish/v*']
+    branches: [main, 'publish/v*', 'verify/v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -15,6 +15,10 @@ jobs:
     name: Test and build Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      digest: ${{ steps.verify.outputs.digest }}
+      source: ${{ steps.verify.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,3 +38,96 @@ jobs:
           fi
       - name: Build an unsigned APK from source
         run: python3 build.py --unsigned
+      - name: Verify the maintainer-signed APK against the fresh build
+        id: verify
+        if: >-
+          github.event_name == 'push' && github.repository == 'AutumnWishes/S-PenZoom' &&
+          (startsWith(github.ref, 'refs/heads/publish/v') || startsWith(github.ref, 'refs/heads/verify/v'))
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^(publish|verify)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          version="${BASH_REMATCH[2]}"
+          source=$(git rev-parse HEAD^)
+          [[ "$(git show -s --format=%P HEAD)" == "$source" ]]
+          apk=".publish/PenZoom-$version.apk"
+          notes=".publish/notes.md"
+          [[ -f "$apk" && ! -L "$apk" && -s "$notes" && ! -L "$notes" ]]
+          # A staging commit adds exactly two files to the main source commit.
+          git diff --no-renames --name-status "$source" HEAD > "$RUNNER_TEMP/changes"
+          printf 'A\t%s\nA\t%s\n' "$apk" "$notes" | diff -u - "$RUNNER_TEMP/changes"
+          digest=$(python3 scripts/verify_release.py --version "$version" --signed "$apk" \
+            --unsigned "build/PenZoom-$version-unsigned.apk")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf 'version=%s\ndigest=%s\nsource=%s\n' "$version" "$digest" "$source" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Check release assets and publish only on request
+    needs: build
+    if: >-
+      github.event_name == 'push' && github.repository == 'AutumnWishes/S-PenZoom' &&
+      needs.build.outputs.version != '' &&
+      (startsWith(github.ref, 'refs/heads/publish/v') || startsWith(github.ref, 'refs/heads/verify/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency:
+      group: penzoom-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+      - name: Confirm the target, checksum and release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          SOURCE: ${{ needs.build.outputs.source }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_REF_NAME" == "publish/v$VERSION" || "$GITHUB_REF_NAME" == "verify/v$VERSION" ]]
+          [[ "$SOURCE" == "$(git rev-parse HEAD^)" ]]
+          tip=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          [[ "$tip" == "$SOURCE" ]] || { echo "The candidate is not based on current main."; exit 1; }
+          cd .publish
+          apk="PenZoom-$VERSION.apk"
+          printf '%s  %s\n' "$DIGEST" "$apk" > "$apk.sha256"
+          sha256sum --check "$apk.sha256"
+          [[ -s notes.md && $(wc -c < notes.md) -le 16384 ]]
+          printf 'Verified **%s** against source `%s`.\n' "$apk" "$SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the version tag and GitHub Release
+        if: startsWith(github.ref, 'refs/heads/publish/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SOURCE: ${{ needs.build.outputs.source }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          tags=$(git ls-remote --tags --refs origin 'refs/tags/v*' |
+            sed -nE 's@^[0-9a-f]+[[:space:]]+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$@\1@p')
+          if [[ -n "$tags" ]]; then
+            newest=$(printf '%s\n' "$tags" | sort -V | tail -1)
+            [[ "$tag" != "$newest" && "$(printf '%s\n' "$newest" "$tag" | sort -V | tail -1)" == "$tag" ]] ||
+              { echo "Version $tag must be newer than $newest."; exit 1; }
+          fi
+          cd .publish
+          apk="PenZoom-$VERSION.apk"
+          gh release create "$tag" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE" --title "Pen Zoom $VERSION" --notes-file notes.md --latest
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/released" \
+            --pattern "$apk" --pattern "$apk.sha256"
+          cmp "$apk" "$RUNNER_TEMP/released/$apk"
+          cmp "$apk.sha256" "$RUNNER_TEMP/released/$apk.sha256"
+          printf '[Published %s](%s/%s/releases/tag/%s)\n' "$tag" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove this temporary branch only if it is unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/heads/(verify|publish)/v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git push --force-with-lease="$GITHUB_REF:$GITHUB_SHA" origin ":$GITHUB_REF"

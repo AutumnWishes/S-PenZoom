@@ -1,0 +1,8 @@
+# Pen Zoom releases
+
+When the maintainer asks to **push an update**, finish the versioned release as part of the push. Ordinary source changes, pull requests, setup work and requests to push code only are build checks. Keep the repository visibility unchanged.
+
+1. For an app update, increment the manifest version name and version code, the setup version label, the Shizuku service version and any versioned README examples together. Run `sh tests/run.sh`. Push the reviewed source to `main` without APKs, build outputs, credentials or machine paths.
+2. Build on the original Mac with the existing external signing files. Keep the key and password there. Write concise Markdown notes for users. Run the maintainer command in the README with `--publish`. Without that flag the script stages a verification run only.
+3. When using the GitHub connector instead of an authenticated Git checkout, use the same staging format. Confirm that the local source tree matches the current GitHub main tree, then build with `python3 build.py --update`. Create a single commit directly on that main SHA that adds exactly two regular files, `.publish/PenZoom-X.Y.Z.apk` (the verified signed APK as a binary blob) and `.publish/notes.md`. Create the new branch `publish/vX.Y.Z` pointing at the staging commit. For a rehearsal use `verify/vX.Y.Z`. Never merge staging branches into main or overwrite an existing tag.
+4. Wait for GitHub Actions to finish. For a release verify the tag, APK, and SHA-256 file under Releases before linking it. If the Mac is unavailable or validation fails, report what remains pending. Never substitute an unsigned build or a new key.

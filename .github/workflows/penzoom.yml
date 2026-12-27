@@ -1,4 +1,4 @@
-name: Pen Zoom
+name: S-Pen Zoom
 
 on:
   push:
@@ -119,7 +119,7 @@ jobs:
           cd .publish
           apk="PenZoom-$VERSION.apk"
           gh release create "$tag" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" \
-            --target "$SOURCE" --title "Pen Zoom $VERSION" --notes-file notes.md --latest
+            --target "$SOURCE" --title "S-Pen Zoom $VERSION" --notes-file notes.md --latest
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/released" \
             --pattern "$apk" --pattern "$apk.sha256"
           cmp "$apk" "$RUNNER_TEMP/released/$apk"

@@ -51,7 +51,7 @@ final class PenBridge implements Pinch.Sink {
         held=options.blockedArray(Gestures.HELD);
         tip=options.blockedArray(Gestures.TIP);
         enabled=triggers!=0;
-        if(!enabled){hooks.event(0,"Pen Zoom is off.");return;}
+        if(!enabled){hooks.event(0,"S-Pen Zoom is off.");return;}
         hooks.event(0,"Connecting to Shizuku…");
         connect();
     }
@@ -61,7 +61,7 @@ final class PenBridge implements Pinch.Sink {
         this.points=points;
         this.hooks=hooks;
         args=new Shizuku.UserServiceArgs(new ComponentName(c,PenWatcher.class))
-            .daemon(false).debuggable(false).processNameSuffix("pen").version(15);
+            .daemon(false).debuggable(false).processNameSuffix("pen").version(16);
         Shizuku.addBinderReceivedListener(received);
         Shizuku.addBinderDeadListener(died);
     }
@@ -79,7 +79,7 @@ final class PenBridge implements Pinch.Sink {
             return;
         }
         if (!authorized()) {
-            hooks.event(8,"Start Shizuku 13 or later and allow Pen Zoom to connect.");
+            hooks.event(8,"Start Shizuku 13 or later and allow S-Pen Zoom to connect.");
             return;
         }
         hooks.event(0,"Checking for the S Pen…");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Pen Zoom with Python 3, JDK 17+ and Android SDK 36.
+"""Build S-Pen Zoom with Python 3, JDK 17+ and Android SDK 36.
 
 The default build is unsigned unless PENZOOM_PROJECT selects a release key.
 Keep signing files outside the repository.
@@ -78,7 +78,7 @@ def check_identity():
     private = ORIGINAL / ".signing"
     key, password = private / "penzoom.p12", private / "password"
     if not key.is_file() or not password.is_file():
-        raise SystemExit("Missing original Pen Zoom key. No new key will be created.")
+        raise SystemExit("Missing original S-Pen Zoom key. No new key will be created.")
     # Ask keytool for the public certificate. Neither a secret nor the
     # password is included in command arguments, logs or the build tree.
     certificate = subprocess.check_output([
@@ -136,7 +136,7 @@ def main():
     if update:
         check_identity()
     if preflight:
-        print("Original Pen Zoom signing certificate confirmed.")
+        print("Original S-Pen Zoom signing certificate confirmed.")
         return
     build = ROOT / "build"
     build.mkdir(exist_ok=True)

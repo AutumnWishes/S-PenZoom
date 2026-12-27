@@ -95,7 +95,7 @@ public final class AppFilterActivity extends Activity {
         TextView info=label("Off means allowed. On means blocked for this gesture only. New apps start off.",14,SUB);
         info.setPadding(0,dp(6),0,dp(8));header.addView(info);
         if(!opt.enabled()||!opt.selected(flag)){
-            TextView paused=label(!opt.enabled()?"Pen Zoom is paused. Your filters are saved.":"This gesture is off. Your filter applies when you turn it on.",14,MINT);
+            TextView paused=label(!opt.enabled()?"S-Pen Zoom is paused. Your filters are saved.":"This gesture is off. Your filter applies when you turn it on.",14,MINT);
             paused.setPadding(0,0,0,dp(8));header.addView(paused);
         }
         search=new EditText(this);
@@ -169,7 +169,7 @@ public final class AppFilterActivity extends Activity {
                     found.put(pkg,new App(name,pkg));
                 }
             }catch(RuntimeException e){failed=true;}
-            found.put(getPackageName(),new App("Pen Zoom",getPackageName()));
+            found.put(getPackageName(),new App(getString(R.string.app_name),getPackageName()));
             ArrayList<App> sorted=new ArrayList<>(found.values());
             Collator order=Collator.getInstance();
             sorted.sort(Comparator.comparing((App app)->app.name,order).thenComparing(app->app.pkg));

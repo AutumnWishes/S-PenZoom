@@ -16,8 +16,8 @@ public final class Practice extends Activity {
     private final Runnable checkPen=new Runnable(){
         @Override public void run(){
             ZoomService s=ZoomService.current;
-            String next=s==null?"Enable Pen Zoom in Accessibility.":s.penStatus;
-            if("Off".equals(next))next="Enable Pen Zoom in setup.";
+            String next=s==null?"Enable S-Pen Zoom in Accessibility.":s.penStatus;
+            if("Off".equals(next))next="Enable S-Pen Zoom in setup.";
             if(s!=null && s.watching)next+="\n"+s.last;
             if(!next.contentEquals(detector.getText()))detector.setText(next);
             detector.postDelayed(this,150);
@@ -73,7 +73,7 @@ public final class Practice extends Activity {
             case Gestures.TIP -> "Leave the button released. Double-tap the butterfly and drag on the second tap.";
             case Gestures.ALL -> "Double-tap with or without the button held. Drag on the second tap.";
             default -> opt.triggers()==0?"Enable a gesture in setup.":
-                    "Pen Zoom is blocked for all enabled gestures. Allow it in an app filter to test.";
+                    "S-Pen Zoom is blocked for all enabled gestures. Allow it in an app filter to test.";
         };
         root.addView(label(mask==0?how:how+" "+Setup.directions(opt.reverse())+
                 " Lift to change axes.",14,Setup.SUB));

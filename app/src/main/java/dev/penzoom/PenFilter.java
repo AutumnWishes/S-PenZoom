@@ -115,7 +115,7 @@ final class PenFilter {
         String reason(){
             finish();
             if(multiple)return "More than one S Pen device was reported.";
-            if(unsafe)return "The pen shares a touch or keyboard device. Pen Zoom is paused.";
+            if(unsafe)return "The pen shares a touch or keyboard device. S-Pen Zoom is paused.";
             if(penNameSeen)return "Pen identified. Missing controls"+missing+".";
             if(penFeaturesSeen)return "Pen controls found under an unrecognized device name.";
             if(denied)return "Android denied access to pen device descriptions.";

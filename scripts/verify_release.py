@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a signed Pen Zoom update against a separate unsigned build."""
+"""Verify a signed S-Pen Zoom update against a separate unsigned build."""
 
 import argparse
 import hashlib
@@ -35,7 +35,7 @@ def check_signer(path):
     signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (.+)$",
                          report, re.MULTILINE | re.IGNORECASE)
     if [value.strip().lower().replace(":", "") for value in signers] != [CERT]:
-        raise SystemExit("The APK must have exactly the original Pen Zoom signer.")
+        raise SystemExit("The APK must have exactly the original S-Pen Zoom signer.")
 
 
 def check_manifest(version):

@@ -165,7 +165,7 @@ public final class ZoomService extends AccessibilityService {
                     Math.min(usable.bottom,cy+radius+1)-top);
             padLayout.x=left-displayBounds.left;
             padLayout.y=top-displayBounds.top;
-            padLayout.setTitle("Pen Zoom input");
+            padLayout.setTitle("S-Pen Zoom input");
             pad=new View(overlayContext){
                 @Override public boolean onTouchEvent(MotionEvent event){
                     if(this!=pad)return false;
@@ -287,7 +287,7 @@ public final class ZoomService extends AccessibilityService {
             if(padTouched)prepareFingers(receiver,stroke);
             else receiver.postOnAnimation(()->prepareFingers(receiver,stroke));
         }catch(RuntimeException ex){
-            stop(true);last="Could not start the pinch. Reconnect Pen Zoom.";
+            stop(true);last="Could not start the pinch. Reconnect S-Pen Zoom.";
         }
     }
     private void transmit(){
@@ -311,7 +311,7 @@ public final class ZoomService extends AccessibilityService {
             lp.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             lp.x=left-displayBounds.left;
             lp.y=top-displayBounds.top;
-            lp.setTitle("Pen Zoom pinch circles");
+            lp.setTitle("S-Pen Zoom pinch circles");
             guide=new PinchGuide(overlayContext,pinch,left,top,d);
             wm.addView(guide,lp);
         }catch(RuntimeException ex){

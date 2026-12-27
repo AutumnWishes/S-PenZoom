@@ -28,7 +28,7 @@ def stage(source, version, notes, apk, mode):
             blob = git("hash-object", "-w", "--stdin", input=data)
             git("update-index", "--add", "--cacheinfo", f"100644,{blob},.publish/{name}", env=env)
         tree = git("write-tree", env=env)
-    return git("commit-tree", tree, "-p", source, "-m", f"Stage Pen Zoom {version} for {mode}")
+    return git("commit-tree", tree, "-p", source, "-m", f"Stage S-Pen Zoom {version} for {mode}")
 
 
 def main():
@@ -61,7 +61,7 @@ def main():
     commit = stage(source, version, notes, apk, mode)
     # An empty expected value requires a brand-new temporary ref.
     git("push", "--force-with-lease=" + ref + ":", "origin", f"{commit}:{ref}")
-    print(f"Staged {mode} for v{version} at {commit}. Check the Pen Zoom workflow for the result.")
+    print(f"Staged {mode} for v{version} at {commit}. Check the S-Pen Zoom workflow for the result.")
 
 
 if __name__ == "__main__":

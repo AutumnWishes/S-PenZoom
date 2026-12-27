@@ -105,7 +105,7 @@ public final class Setup extends Activity {
     }
     private void gestureCard(LinearLayout main){
         LinearLayout card=group(main);
-        toggle(card,"Enable Pen Zoom",opt.enabled(),(sw,on)->{
+        toggle(card,"Enable S-Pen Zoom",opt.enabled(),(sw,on)->{
             opt.enabled(on);gestureChanged();
         });
         penInfo=text(card,"",14,MINT,0,false);
@@ -118,7 +118,7 @@ public final class Setup extends Activity {
         toggle(card,"Pause double-tap while writing",opt.protectWriting(),(sw,on)->{
             opt.protectWriting(on);gestureChanged();
         });
-        text(card,"When Pen Zoom detects writing, nearby taps go to your app until you pause for 1.2 seconds. You can still hold the button and double-tap if that gesture is allowed.",14,SUB,0,false);
+        text(card,"When S-Pen Zoom detects writing, nearby taps go to your app until you pause for 1.2 seconds. You can still hold the button and double-tap if that gesture is allowed.",14,SUB,0,false);
         text(card,"To always require the button in a notes app, block that app under Double-tap screen only.",14,SUB,8,false);
         instruction=text(card,"",15,TEXT,18,true);
         text(card,"Your first drag locks the axis until you lift the tip. Hold still to pause.",14,SUB,6,false);
@@ -151,7 +151,7 @@ public final class Setup extends Activity {
         text(panel,"Developer settings",20,TEXT,0,true);
         toggle(panel,"Show pinch circles",opt.showPinchGuide(),(sw,on)->opt.showPinchGuide(on));
         text(panel,"The purple circles show the two simulated fingers. They follow your first drag axis, moving apart to zoom in and together to zoom out.",14,SUB,6,false);
-        text(panel,"On long drags, the circles reset when Pen Zoom starts another pinch.",14,SUB,10,false);
+        text(panel,"On long drags, the circles reset when S-Pen Zoom starts another pinch.",14,SUB,10,false);
         toggle(panel,"Longer pause between pinches",opt.longerGap(),(sw,on)->{
             opt.longerGap(on);gestureChanged();
         });
@@ -179,7 +179,7 @@ public final class Setup extends Activity {
         ImageView logo=new ImageView(this);logo.setImageResource(R.mipmap.pen);
         header.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
         LinearLayout titles=stack();titles.setPadding(dp(13),0,0,0);
-        text(titles,"Pen Zoom",29,TEXT,0,true);
+        text(titles,getString(R.string.app_name),29,TEXT,0,true);
         status=text(titles,"Set up live zoom",14,PURPLE,0,true);
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));put(main,header,0);
         boolean configured=ZoomService.current!=null && PenBridge.authorized();
@@ -189,9 +189,9 @@ public final class Setup extends Activity {
         text(a,"Accessibility handles your pen during a zoom. Shizuku moves two touch points in the app beneath it.",15,SUB,6,false);
         access=action(a,"1   Open Accessibility",false,v->{
             try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
-            catch(RuntimeException e){toast("Find Accessibility in Settings, then Installed apps and Pen Zoom.");}
+            catch(RuntimeException e){toast("Find Accessibility in Settings, then Installed apps and S-Pen Zoom.");}
         });
-        text(a,"Choose Installed apps, then Pen Zoom.",14,SUB,7,false);
+        text(a,"Choose Installed apps, then S-Pen Zoom.",14,SUB,7,false);
         authorize=action(a,"2   Connect Shizuku",false,v->connect());
         connection=text(a,"",14,SUB,7,false);
         if(!configured)gestureCard(main);
@@ -204,10 +204,10 @@ public final class Setup extends Activity {
         text(notes,"Samsung shortcuts",19,TEXT,0,true);
         text(notes,"If Air command or Samsung Notes opens when you hold the button, use Double-tap screen only. You can keep your Samsung shortcuts enabled.",14,SUB,7,false);
         text(notes,"Privacy and access",19,TEXT,18,true);
-        text(notes,"A screen double-tap sends the first tap to your app. Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
-        text(notes,"Shizuku grants system access. Pen Zoom uses temporary pen positions to detect writing and follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
-        text(notes,"Disable Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
-        text(main,"Pen Zoom    /    0.7.6",13,SUB,20,false);
+        text(notes,"A screen double-tap sends the first tap to your app. S-Pen Zoom briefly reserves a small area for the next pen touch.",14,SUB,7,false);
+        text(notes,"Shizuku grants system access. S-Pen Zoom uses temporary pen positions to detect writing and follow your drag. App filters check the foreground app’s package name and save only your exclusions on this device. S-Pen Zoom keeps no usage or gesture history and has no screen reading, screenshot or network access.",14,SUB,9,false);
+        text(notes,"Disable S-Pen Zoom in Accessibility to stop the helper.",14,SUB,9,false);
+        text(main,"S-Pen Zoom    /    0.7.7",13,SUB,20,false);
         setContentView(scroll);refresh();
         if(state!=null && state.getBoolean("developerOpen"))developerSettings();
     }
@@ -225,9 +225,9 @@ public final class Setup extends Activity {
             if(Shizuku.getVersion()<13){toast("Shizuku 13 or newer is required.");return;}
             if(PenBridge.authorized()){
                 if(ZoomService.current!=null)ZoomService.current.reconnect();
-                else toast("Enable Pen Zoom under Accessibility first.");
+                else toast("Enable S-Pen Zoom under Accessibility first.");
             } else if(Shizuku.shouldShowRequestPermissionRationale()){
-                toast("Open Shizuku, then Authorized applications, and allow Pen Zoom.");
+                toast("Open Shizuku, then Authorized applications, and allow S-Pen Zoom.");
             } else Shizuku.requestPermission(ASK);
         }catch(RuntimeException e){toast("Check that Shizuku is running and try again.");}
     }
@@ -239,7 +239,7 @@ public final class Setup extends Activity {
         status.setTextColor(ready?MINT:PURPLE);
         access.setText(s==null?"1   Open Accessibility":"Accessibility is on   ·   Manage");
         authorize.setText(allowed?"Reconnect Shizuku":"2   Connect Shizuku");
-        connection.setText(s!=null?s.connection:allowed?"Shizuku authorized. Enable Accessibility.":"Start Shizuku, then allow Pen Zoom.");
+        connection.setText(s!=null?s.connection:allowed?"Shizuku authorized. Enable Accessibility.":"Start Shizuku, then allow S-Pen Zoom.");
         penInfo.setText(!opt.enabled()?"Paused  ·  Your choices are saved":!enabled?"Turn on a gesture below to start.":s==null?"Enable Accessibility first.":s.penStatus);
         penInfo.setTextColor(ready?MINT:SUB);
         instruction.setText(directions(opt.reverse()));
